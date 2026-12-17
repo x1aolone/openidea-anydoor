@@ -1,0 +1,25 @@
+name: 构建与检查
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: rustup target add wasm32-wasip2
+      - run: |
+          export ANYDOOR_JDK17="$JAVA_HOME"
+          bash scripts/build.sh
+          bash scripts/test.sh
+          cargo test --locked
+          (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.0.oiplugin.sha256)

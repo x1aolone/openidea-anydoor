@@ -1,0 +1,56 @@
+id = "x1aolone.anydoor"
+name = "AnyDoor"
+description = "在本地 Spring 应用中调试 Java 方法，复用参数并查看结果。"
+version = "0.3.0"
+authors = ["x1aolone"]
+license = "Apache-2.0"
+homepage = "https://github.com/x1aolone/openidea-anydoor"
+categories = ["tools", "frameworks"]
+engines.openidea = "^1.21"
+wasm = "dist/plugin.wasm"
+activation = ["on-command:*"]
+
+[capabilities]
+required = ["editor.read", "project.read", "code.semantics", "process:java", "storage", "clipboard"]
+
+[[contributes.commands]]
+id = "run"
+title = "Run AnyDoor"
+category = "AnyDoor"
+when = "editorLangId == java"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "run"
+when = "editorLangId == java"
+
+[[contributes.dialogs]]
+id = "invoke"
+web = "web/index.html"
+title = "AnyDoor"
+width = 900
+height = 740
+
+[[contributes.commands]]
+id = "again"
+title = "Reopen Last AnyDoor"
+category = "AnyDoor"
+
+[[contributes.menus]]
+menu = "editor.context"
+command = "again"
+
+[[contributes.keymaps]]
+command = "run"
+key = "Ctrl+Alt+Shift+D"
+mac = "Meta+Alt+Shift+D"
+
+[[contributes.keymaps]]
+command = "again"
+key = "Ctrl+Alt+Shift+S"
+mac = "Meta+Alt+Shift+S"
+
+[[contributes.commands]]
+id = "recent"
+title = "AnyDoor 最近调用"
+category = "AnyDoor"

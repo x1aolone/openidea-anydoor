@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AnyDoor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header><span id="signature" tabindex="0">正在读取方法…</span><button id="jump" class="icon" title="定位源码"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 4h7v7M20 4 9 15M9 5H4v15h15v-5"/></svg></button></header>
+<div class="meta" id="meta"><div class="row process">
+<button id="jvm" aria-label="选择 JVM"><span id="dot" class="dot"></span><span id="app">请选择 JVM</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+<select hidden id="process" aria-label="本地应用"></select><span class="debug" id="mode" hidden></span><span id="pid" class="muted"></span><button id="refresh" class="icon" title="刷新实例"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6M4 20v-6h6M5 9a8 8 0 0 1 15 1M4 14a8 8 0 0 0 15 1"/></svg></button></div></div>
+<div id="argbar" class="bar"><button id="fold"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>参数</button><span id="desc" class="muted tiny"></span><span class="spacer"></span><select id="groups" aria-label="历史参数"></select><button id="format">格式化 <kbd class="optional">⌘⌥L</kbd></button><button id="settings" class="icon" title="参数管理"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h.2m6.7 0h.2m6.7 0h.2"/></svg></button></div>
+<div id="settingsPane" hidden>
+<section><input id="bean" placeholder="Bean 名称（可选）" aria-label="Bean 名称"><input id="name" placeholder="参数组名称" aria-label="参数组名称"><button id="save">保存组</button><button id="delete">删除组</button><button id="clear">清空项目</button></section>
+<section><label><input type="checkbox" id="persistent">本方法历史存到本机</label><button id="export">复制分享</button><button id="import">粘贴导入</button><button id="batch">串行批量</button></section>
+<button id="complete">补全缺失键</button><small>默认只在会话内保存。分享前核对内容，敏感字段不保存。批量输入为 JSON 对象数组，最多 5 次。</small>
+</div>
+<div id="status" role="status" hidden></div>
+<div id="edit"><pre id="numbers"></pre><pre id="overlay" aria-hidden="true"></pre><textarea id="params" disabled wrap="off" spellcheck="false" aria-label="JSON 参数"></textarea></div>
+<div id="divider" role="separator" tabindex="0" aria-label="拖动调整高度"></div>
+<div id="result"><div class="bar"><strong>结果</strong><span id="state"></span><span id="cost"></span><span class="spacer"></span><div class="tabs"><button class="on">JSON</button><button>树形</button><button>原文</button></div><button id="findButton" class="icon" title="搜索 ⌘F"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"/></svg></button><button id="copy" class="icon" title="复制结果"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 8h11v13H9zM15 5V3H4v13h2"/></svg></button><button id="info" class="icon" title="请求详情"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h.2m6.7 0h.2m6.7 0h.2"/></svg></button></div>
+<div id="find" hidden><input id="search" placeholder="搜索结果，Enter 跳到下一个"><span class="muted tiny" id="count"></span><button id="next" class="icon" title="下一个"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button id="exitSearch" class="icon" title="关闭搜索"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+<div class="pane" id="pane"><div id="code"></div><div id="tree" hidden></div></div></div>
+<footer><button id="recent"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2"/></svg>最近调用</button><small class="muted optional" id="hint">本地调用 · 可能修改数据</small><span class="spacer"></span><button id="run" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3l15 9-15 9Z"/></svg><span id="runText">运行</span><kbd>⌘Enter</kbd></button></footer>
+<div id="pop" hidden></div>
+<aside hidden id="drawer"><div class="row"><strong>最近调用</strong><span class="spacer"></span><button id="clearRecent">清空</button><button id="back">返回</button></div><label><input id="retain" type="checkbox" checked>保留脱敏结果 15 分钟</label><p>本项目最多保留 20 条已结束摘要，最长 24 小时。清空不会中断执行。</p><div id="records"></div></aside>
+</main>
+<script src="json.js"></script>
+<script src="display.js"></script>
+<script src="app.js"></script>
+</body></html>

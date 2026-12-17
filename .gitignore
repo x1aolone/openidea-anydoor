@@ -1,0 +1,6 @@
+/.work/
+/target/
+/dist/
+**/target/
+*.oiplugin
+.DS_Store

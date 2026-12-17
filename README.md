@@ -1,0 +1,130 @@
+# AnyDoor for OpenIDEA
+
+**0.3.0 本地试用版** · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
+
+在受信任的本地 Java 项目中直接调用 Spring 单例方法。执行使用目标应用现有的权限、数据源和事务，可能发起网络请求或修改数据。只在隔离的开发环境使用，不要提交真实凭据或个人敏感数据。
+
+## 日常使用
+
+1. 正常 Run 或 Debug 启动本地应用。保存源码。光标停在公开实例方法的声明或方法体内。
+2. 按 **⌘⌥⇧D** 或在编辑器右键选择 **Run AnyDoor**。唯一候选自动选中。核对模块、主类、模式、JDK、架构、PID 和启动时间。多个候选请手选。
+3. 输入以参数名为键的 JSON 对象，按 **⌘Enter**。结果区 ⋯ 请求详情和应用控制台显示同一请求编号。窗口内可直接改参再次运行。普通 Enter 换行，**⌘⌥L** 格式化，**Esc** 关闭。
+4. 切换文件后按 **⌘⌥⇧S** 或选择 **Reopen Last AnyDoor**。会重新检查上次文件及方法，不会自动执行。应用重启后点击“刷新”，若旧进程消失，核对新实例再运行。
+
+在当前 OpenIDEA 的 IntelliJ macOS 预设下，**⌘⇧D** 已分配给 Diff Settings。插件使用 **⌘⌥⇧D**。如需自行调整，在 Settings → Keymap 搜索 Run AnyDoor，选择 Add Keyboard Shortcut，按下目标组合，检查冲突后再保存。若提示移除 Diff 绑定，保留原键位即可取消操作。插件不会修改个人键位。
+
+## 关窗与最近调用
+
+点击底栏“最近调用”，或用 ⌘⇧A 搜索 **AnyDoor 最近调用**。可从任意文件查看当前项目的调用，点击一条查看结果，在结果区的 ⋯ 查看原始签名、PID、启动时间与请求编号。无参方法默认收起参数，带参方法可拖动分隔条或聚焦后按上下方向键。JSON、树形、原文共用同一份受限数据。⌘F 搜索，Enter / ⇧Enter 跳转，Esc 先退出搜索或菜单。
+
+- 运行时每个目标 JVM 只接受一个请求。正在核实表示尚无受理证据。执行中关窗不会中断已开始的方法。重新打开只读原回执，批量余项不再提交。运行线程不继承用户登录态或原业务线程上下文。
+- 结果未知时按请求编号核查目标控制台和实际副作用。禁止把超时当作执行失败。核实后可在最近调用中点“我已核实”并确认，原始状态仍显示未知。应用重启后重新选择 PID。已加载 0.2.0 Agent 的目标会拒绝 V3，请安排合适时间重启对应的本地开发应用。
+- 本项目默认保留 20 条已结束摘要，最长 24 小时，查询时清理。活动任务单独保留。单份签名回执不超过 128 KiB，内容脱敏后保留 15 分钟，目标退出后在下次读取时清理。关闭“最近调用”中的留存开关对新调用生效，正文使用面板临时密钥加密，关窗后只显示摘要。清空不会撤销已发生的操作。
+- 关闭前的合法非敏感草稿在输入暂停 350 毫秒后缓存于会话内。上次方法的位置与源码摘要保存在插件私有存储，重开时重新检查已保存文件。项目参数清空时会清除该定位信息。
+
+重复点击和重复请求会被拦截。**关闭面板不会取消已发出的调用。结果未知时先核对控制台和业务状态，切勿直接重发。**
+
+## 参数与结果
+
+- 包装类型 Long 模板为 null，请填入正确值。无参方法用 `{}`。支持基本类型、包装类型、String、BigDecimal、BigInteger、枚举、LocalDate、LocalDateTime、数组、常用 List / Set、字符串键 Map 和具有无参构造器的普通 DTO。只转换方法声明的类型。DTO 中缺失字段保留初始值，显式 null 会赋空，基本类型拒绝 null。
+- 点击“补全缺失键”补齐顶层方法参数。“定位源码”回到声明文件。数字格式化保留 64 位整数和小数原文。参数最多 65536 字符、嵌套 16 层。整体请求含源码不得超过 1 MiB。
+- “参数管理”可指定有歧义时的 Bean 名称。按项目、模块、类、方法、有序类型及参数名隔离历史。默认只存在插件会话内，提交后可复用。每个方法最多 20 组，支持逐组删除、清空项目。可选本机持久化会保存该方法的全部组，关闭后删除对应持久化副本。敏感字段按常见名称筛除，不能保证识别所有敏感值。
+- 分享采用手动复制 JSON 给同事，对方选“粘贴导入”后按 ⌘V，检查后保存。不会自动上传、同步或执行。剪贴板可能被系统同步，分享前自行检查。结果可搜索、展开或复制，异常展示类型和最多 12 帧堆栈。结果限制深度、节点数和字符串长度，循环引用和超限内容会标记。
+- 批量输入形如 `[{"name":"Ada"},{"name":"Grace"}]`，在参数管理中连续点击两次“串行批量”确认数量，最多 5 次。遇到拒绝、异常或未知结果停止后续提交，已执行项不会回滚。
+
+## 权限与运行范围
+
+目前支持 macOS Apple Silicon 本地开发环境。插件需要以下六项权限。
+
+- `process:java` 是高风险权限。插件通过指定的 JDK 启动 Bridge，枚举本机 JVM，复核源码、编译产物和进程身份。点击运行后通过 Java Attach 加载 Agent，在目标进程的权限下调用 Spring 方法。查询回执也使用 Bridge，不会再次调用业务方法。
+- `editor.read`、`project.read`、`code.semantics` 用于获取当前光标、核对已保存的源码和 Java 方法签名。
+- `storage` 用于本地任务索引、回执、插件资源、偏好及可选参数历史。
+- `clipboard` 用于手动复制参数与结果。分享前检查是否包含敏感信息。
+
+## 安装与回退
+
+1. 使用 macOS Apple Silicon、OpenIDEA 插件 API 1.21 和完整的 JDK 17 或 21。校验安装包：
+
+   ~~~sh
+   (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.0.oiplugin.sha256)
+   echo "$(/usr/libexec/java_home -v 21)/bin/java"
+   ~~~
+
+2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.0.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
+3. 检查 editor.read、project.read、code.semantics、process:java、storage、clipboard。宿主的 clipboard 授权包含 Webview 读写能力，当前页面只主动复制，导入由用户粘贴。Installed → AnyDoor → Permissions 指定真实 JDK 的 bin/java，避免 jenv 转发脚本。无需改系统默认 JDK。
+4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.2.0。若无回退按钮，校验 dist 根目录的 0.2.0 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
+
+## 快速示例
+
+在仓库根目录执行 `bash scripts/demo.sh 17`，另一个版本可执行 `bash scripts/demo.sh 21`。首次使用 IDEA 自带 Maven，路径可用 MVN 指定。单独打开 [spring-demo](examples/spring-demo) 工程，定位 [GreetingService.java](examples/spring-demo/src/main/java/demo/GreetingService.java)。按 Ctrl+C 停止示例。
+
+| 方法 | 参数 | 结果 |
+|---|---|---|
+| greet(String name) | `{"name":"Ada"}` | Hello, Ada |
+| greet(int count) | `{"count":42}` | Count 42 |
+| ping() | `{}` | pong |
+| fail() | `{}` | IllegalStateException |
+
+多模块示例使用 Spring 5.3.23、JDK 11、相对路径参数文件、JDWP 和局部变量表。仅依赖本机示例，调试端口绑定回环地址。使用本机 Maven 仓库缓存依赖，按需设置 DEMO_JAVA_HOME。
+
+~~~sh
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+"$HOME/Applications/IntelliJ IDEA.app/Contents/plugins/maven/lib/maven3/bin/mvn" -f examples/multi-demo/pom.xml compile
+bash scripts/multi-demo.sh cglib
+~~~
+
+单独打开 [multi-demo](examples/multi-demo) 工程，定位 [QueryService.java](examples/multi-demo/service/src/main/java/sample/QueryService.java)。也可将 cglib 替换为 jdk、plain、duplicate。JDK 代理只暴露 lookup(Long)，多 Bean 模式可手动指定 query 或 second。lookup(Long) 示例为 `{"userId":9223372036854775807}`。echo(Filter) 可用以下参数。
+
+~~~json
+{
+  "filter": {
+    "amount": 123456789123456789.678900,
+    "day": "2026-12-17",
+    "created": "2026-12-17T09:30:00",
+    "state": "READY",
+    "rows": [{"k": 12}],
+    "ids": [1,2],
+    "nested": {"day": null}
+  }
+}
+~~~
+
+## 排障
+
+| 现象 | 处理 |
+|---|---|
+| 无法确认方法 | 确认项目受信任、文件已保存、Java 语言服务就绪，光标位于顶层类的公开实例方法内 |
+| 无候选 | 检查同用户、工作目录、标准 src/main/java、Maven target/classes 或 OpenIDEA model.json 与实际输出、可读的 classpath 参数文件。仅支持本机常规 Java 主类，不支持远程、容器和 fat JAR |
+| 参数名或签名不符 | 使用 javac -parameters 或 -g 重新编译。原始集合、泛型变量、嵌套类等无法精确解析时不调用 |
+| 旧字节码 | 完整编译并重启目标开发应用。时间戳与签名不能证明热替换后的字节码完全一致 |
+| 没找到单例 | 确认 Spring 已初始化且对象为单例，JDK 代理接口必须公开方法，CGLIB 不能拦截 final 方法 |
+| 加载受限 | 保留 JVM 和组织策略。JDK 21 可能提示动态加载警告。若 Attach 或动态加载已禁用，插件无法调用 |
+
+## 从源码构建
+
+需要 macOS、JDK 17、Git、curl、Rust 工具链和 OpenIDEA 官方 CLI。没有本地 CLI 时构建脚本会使用 Docker 的 linux/amd64 模式运行校验过的 0.1.58 官方工具。首次构建需要访问 GitHub、Maven Central 和 crates.io。
+
+~~~sh
+rustup target add wasm32-wasip2
+bash scripts/build.sh
+~~~
+
+若已在项目的 `.work/cargo` 和 `.work/rustup` 准备独立工具链，直接运行第二行。构建脚本按固定提交获取 SDK，核对 Java 依赖摘要，构建 Bridge 和 Agent，嵌入 WASM，然后检查目录、打包、检查安装包并生成 SHA-256。产物仅保留在本地 dist 目录。构建目录、运行日志和演示工程 target 不进入版本控制。
+
+## 测试与维护
+
+~~~sh
+bash scripts/test.sh
+cargo test --locked
+COMPILE_ONLY=1 bash scripts/multi-demo.sh
+cargo check --locked --target wasm32-wasip2
+python -B tests/integration.py
+python -B tests/recovery.py
+python -B tests/boundaries.py
+# 已在当前 Node 环境安装 Playwright 和 Chromium 时
+node tests/webview.cjs
+~~~
+
+使用隔离 Rust 工具链时先将 CARGO_HOME、RUSTUP_HOME 分别指向仓库下 .work/cargo、.work/rustup，并将 .work/cargo/bin 加入 PATH。前端测试使用 Node 22，集成脚本使用 Python 3.12.7 和本机三套 JDK，具体路径见 [integration.py](tests/integration.py)。测试脚本只调用自建示例。设置 VERIFY_INSTALLED_V2=1 可用本机保留的可信 0.2.0 Bridge 验证旧版拒绝。普通 CI 只构建及检查，不签名或发布。
+
+[宿主](src/lib.rs) 核对项目和语义，签发请求编号。[发现模块](java/bridge/Discovery.java) 通过本机 lsof 读取同用户 JVM 工作目录。[Bridge](java/bridge/Bridge.java) 核对启动类与目标类来源，受限文件传递参数和回执。[Agent](java/agent/Agent.java) 只通过已初始化单例及其代理调用。[NOTICE](NOTICE) 记录上游与依赖许可。
