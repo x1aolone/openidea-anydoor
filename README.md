@@ -1,5 +1,43 @@
 # AnyDoor for OpenIDEA
 
+从 OpenIDEA 直接调用本地 Spring Bean 方法，查看返回值和异常链。
+Call Spring Bean methods in a running local JVM and inspect results and exception chains.
+
+**中文 · 快速上手**
+
+1. 在 Settings → Plugins → Marketplace 搜索 **AnyDoor** 并安装。在插件权限中为 Java 选择完整 JDK 17 或 21 的 `bin/java`。
+2. 用 Run 或 Debug 启动本地 Spring 应用。保存源码，将光标放在 Spring 单例 Bean 的 public 实例方法内，右键选择 **Run AnyDoor**（⌘⌥⇧D）。
+3. 核对应用和 PID，按参数名填写 JSON，按 **⌘Enter** 执行。无参方法用 `{}`。失败时可在弹窗和应用控制台查看脱敏异常链。
+
+**English · Quick start**
+
+1. Install **AnyDoor** from Settings → Plugins → Marketplace. In the plugin permissions, select `bin/java` from a full JDK 17 or 21.
+2. Run or debug a local Spring app. Save the source, place the cursor inside a public instance method on a singleton Spring Bean, then right-click and select **Run AnyDoor** (⌘⌥⇧D).
+3. Check the app and PID. Enter JSON keyed by parameter name and press **⌘Enter**. Use `{}` for a method with no arguments. On failure, inspect the redacted exception chain in the dialog or application console.
+
+**示例 / Example** · [GreetingService.java](examples/spring-demo/src/main/java/demo/GreetingService.java)
+
+| 方法 / Method | 输入 / Input | 结果 / Result |
+| --- | --- | --- |
+| `greet(String name)` | `{"name":"Ada"}` | `Hello, Ada` |
+| `ping()` | `{}` | `pong` |
+| `fail()` | `{}` | `IllegalStateException: 示例异常` |
+
+**macOS Apple Silicon · OpenIDEA plugin API 1.21**
+仅用于可信的本地开发环境。调用可能修改数据，关窗不会停止执行。
+Use only in trusted local development environments. Calls can change data and continue after the dialog closes.
+
+在仓库根目录启动示例，然后用 OpenIDEA 打开 `examples/spring-demo`。
+Run the demo from the repository root, then open `examples/spring-demo` in OpenIDEA.
+
+~~~sh
+MVN="$(command -v mvn)" bash scripts/demo.sh 17
+~~~
+
+If the JVM already loaded the previous Agent, restart that local application after upgrading. To revisit a call, open **最近调用** (Recent calls). Check the application console before retrying an unknown result.
+
+---
+
 **0.3.1** · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
 
 在受信任的本地 Java 项目中直接调用 Spring 单例方法。执行使用目标应用现有的权限、数据源和事务，可能发起网络请求或修改数据。只在隔离的开发环境使用，不要提交真实凭据或个人敏感数据。
@@ -54,7 +92,7 @@
 
 2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.1.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
 3. 检查 editor.read、project.read、code.semantics、process:java、storage、clipboard。宿主的 clipboard 授权包含 Webview 读写能力，当前页面只主动复制，导入由用户粘贴。Installed → AnyDoor → Permissions 指定真实 JDK 的 bin/java，避免 jenv 转发脚本。无需改系统默认 JDK。
-4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.2.0。若无回退按钮，校验 dist 根目录的 0.2.0 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
+4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.3.0。若无回退按钮，校验 dist 根目录的 0.3.0 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
 
 ## 快速示例
 

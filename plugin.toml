@@ -1,6 +1,20 @@
 id = "x1aolone.anydoor"
 name = "AnyDoor"
-description = "在本地 Spring 应用中调试 Java 方法，复用参数并查看结果。"
+description = '''直接调用本地 Spring Bean 方法，查看返回值和异常链。
+Call local Spring Bean methods and inspect results and exception chains.
+
+**中文**
+Run 或 Debug 启动本地 Spring 应用。在 public 实例方法内右键选择 **Run AnyDoor**（⌘⌥⇧D），核对 JVM，按参数名输入 JSON，按 ⌘Enter 执行。
+
+**English**
+Run or debug a local Spring app. Right-click inside a public instance method → **Run AnyDoor** (⌘⌥⇧D). Check the JVM, enter JSON by parameter name and press ⌘Enter.
+
+`greet(String name)` → `{"name":"Ada"}` → `Hello, Ada`
+无参 / No arguments: `{}`
+
+macOS Apple Silicon · JDK 17/21 · Spring singleton
+仅限本地开发。调用可能修改数据，关闭窗口不会停止执行。
+Local development only. Calls can modify data and continue after you close the dialog.'''
 version = "0.3.1"
 authors = ["x1aolone"]
 license = "Apache-2.0"
