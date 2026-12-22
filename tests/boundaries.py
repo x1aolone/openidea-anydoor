@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import select
 import time
 import uuid
 from pathlib import Path
@@ -13,7 +14,7 @@ def boundaries(legacy):
     """legacy 表示是否先用本机保留的 0.2.0 资源执行同一隔离示例。"""
     home = BASE / '.work'
     process = subprocess.Popen(['bash', 'scripts/multi-demo.sh', 'cglib'], env=dict(os.environ, SKIP_COMPILE='1'),
-                               stdout=subprocess.PIPE, text=True, start_new_session=True)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
         for line in process.stdout:
             if '示例已就绪' in line:
@@ -49,8 +50,31 @@ def boundaries(legacy):
             assert '循环' in invoke(job('cycle()', '{}'))['resultText']
             assert '截断' in invoke(job('large()', '{}'))['resultText']
             assert '展示失败' in invoke(job('nonFinite()', '{}'))['displayError']
-            failed = invoke(job('failure()', '{}'))
-            assert failed['state'] == 'FAILED' and '示例敏感异常' not in str(failed) and len(failed['stack']) <= 12
+            failure = job('failure()', '{}')
+            failed = invoke(failure)
+            trace = '\n'.join(failed['stack'])
+            assert failed['state'] == 'FAILED' and 'IllegalStateException: 校验失败' in trace
+            assert 'Caused by: java.lang.IllegalArgumentException: 第 32 行格式错误' in trace
+            assert 'Suppressed: java.lang.RuntimeException: 关闭失败' in trace
+            assert 'QueryService.failure(QueryService.java:' in trace
+            secrets = ('示例敏感异常', 'demo-private', 'demo-hidden')
+            assert all(value not in str(failed) for value in secrets)
+            # 提交后只等目标控制台输出，模拟面板关闭、没有轮询的情形。
+            hidden = dict(job('failure()', '{}'), ephemeral=uuid.uuid4().hex)
+            assert send(home, hidden)['requestId'] == hidden['requestId']
+            # 第一条异常的输出可能已在管道内，读取到第二个请求号才算验证成功。
+            captured = b''
+            deadline = time.monotonic() + 8
+            while hidden['requestId'].encode() not in captured:
+                remaining = deadline - time.monotonic()
+                assert remaining > 0 and select.select([process.stderr], [], [], remaining)[0]
+                chunk = os.read(process.stderr.fileno(), 8192)
+                assert chunk
+                captured += chunk
+            assert 'stack' not in wait_result(home, hidden, 8)
+            assert status(home, hidden, ephemeral=hidden['ephemeral'])['stack'] == failed['stack']
+            assert 'stack' not in status(home, hidden, redact=True, ephemeral=hidden['ephemeral'])
+            assert status(home, hidden, delete=True)['deleted']
             assert 'filter.ids[0]' in invoke(job('echo(', '{"filter":{"ids":["bad"]}}'))['error']
             values = invoke(job('echo(', '{"filter":{"password":"sensitive","amount":123456789123.4500}}'))['resultText']
             assert 'sensitive' not in values and '***' in values and '123456789123.4500' in values
@@ -79,7 +103,13 @@ def boundaries(legacy):
             process.wait(timeout=10)
         lines = process.stdout.read()
         print(lines)
-    assert lines.count('切面次数') == (1 if legacy else 7)
+    errors = ((captured if not legacy else b"") + process.stderr.buffer.read()).decode()
+    if not legacy:
+        for task in (failure, hidden):
+            assert errors.count('[AnyDoor] ' + task['requestId'] + ' FAILED ') == 1
+        assert errors.count(trace) == 2 and all(value not in errors + lines for value in secrets)
+        assert ' FAILED ' not in lines
+    assert lines.count('切面次数') == (1 if legacy else 8)
 
 
 if __name__ == '__main__':

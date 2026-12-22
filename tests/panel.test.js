@@ -129,3 +129,20 @@ test("从未知恢复为迟到终态，不能覆盖另一编号或重新提交",
   assert.match(field("state").textContent,/执行成功/);
   assert.equal(messages.filter(m=>m.op==="submit").length,1);
 });
+
+test("旧版异常恢复为 Java 栈，过期后不再保留复制内容",()=>{
+  const {field,show,reply,messages,enter,post}=panel();
+  show([1]);
+  field("params").value='{"id":1}';
+  enter();
+  const requestId=messages.at(-1).ticket;
+  reply({ticket:"next",state:"exception",exception:"java.lang.RuntimeException",stack:["demo.Service.run(Service.java:87)"]});
+  assert.equal(field("traceTab").hidden,false);
+  field("copy").click();
+  assert.equal(messages.at(-1).content,"java.lang.RuntimeException\n    at demo.Service.run(Service.java:87)");
+  post({records:[{requestId,state:"FAILED",exception:"java.lang.RuntimeException",expired:true,seq:4,
+    source:{methodName:"lookup",types:[],names:[]},target:{pid:1,main:"Demo",start:"2026-01-01"}}]});
+  assert.equal(field("traceTab").hidden,true);
+  field("copy").click();
+  assert.doesNotMatch(messages.at(-1).content,/Service.java/);
+});

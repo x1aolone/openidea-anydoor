@@ -53,13 +53,53 @@ function branch(node,path,key,parent) {
   details.append(title);parent.append(details);
   for(const [k,v] of node.children) branch(v,[...path,k],k,details);
 }
+let traceLines=[], traceId="";
+// r 是当前回执，旧版回执只包含未加 at 前缀的栈帧。
+function setTrace(r) {
+  const lines=r.exception&&!r.expired&&r.stack?.length?r.stack:[];
+  const id=lines.length?r.requestId:"";
+  if(id&&traceId!==id){
+    mode=3;
+    el("pane").scrollTop=el("pane").scrollLeft=0;
+  }
+  traceId=id;
+  traceLines=!id?[]:lines[0].startsWith(r.exception)?lines:[r.exception,...lines.map(line=>"    at "+line)];
+}
+// root 为结果容器，框架帧按连续区间折叠，保持原始调用顺序。
+function showTrace(root) {
+  let group;
+  for(const line of traceLines){
+    const framework=/^    at (?:[\w.@-]+\/)?(?:java\.|javax\.|jdk\.|sun\.|anydoor\.|org\.springframework\.|com\.sun\.proxy\.)/.test(line);
+    if(framework&&!group){
+      group=document.createElement("details");
+      const title=document.createElement("summary");
+      title.textContent="框架调用栈";
+      group.append(title);
+      root.append(group);
+    }
+    if(!framework)group=null;
+    const row=document.createElement("div");
+    row.className=line.startsWith("    ")?"traceFrame":"traceError";
+    row.textContent=line;
+    (group||root).append(row);
+  }
+}
 function render() {
+  if(!resultText){traceLines=[];traceId="";}
+  if(!traceId&&mode===3)mode=0;
+  el("traceTab").hidden=!traceId;
+  el("copy").title=mode===3?"复制异常":"复制结果";
+  document.querySelectorAll(".tabs button").forEach((b,i)=>b.classList.toggle("on",i===mode));
+  el("code").className=mode===3?"trace":"";
+  el("tree").replaceChildren();
+  el("code").replaceChildren();
+  matches=[];hit=0;el("count").textContent="";
   const root=el(mode===1?"tree":"code");
   el("tree").hidden=mode!==1;el("code").hidden=mode===1;
-  root.replaceChildren();
   if(!resultText) return;
   const parsed=parseExact(resultText);
-  if(mode===1) branch(parsed,[],null,root);
+  if(mode===3) showTrace(root);
+  else if(mode===1) branch(parsed,[],null,root);
   else (mode===0?parsed.text:resultText).split("\n").forEach((line,i)=>{
     const row=document.createElement("div"), n=document.createElement("span");
     row.className="line";n.className="ln";n.textContent=i+1;row.append(n);
@@ -67,7 +107,6 @@ function render() {
     root.append(row);
   });
   const query=el("search").value.toLowerCase();
-  matches=[];hit=0;
   if(!query) return;
   const walker=document.createTreeWalker(root,4);
   const nodes=[];
@@ -116,8 +155,7 @@ function setupDisplay() {
   window.onresize=()=>resize(ratio);
   el("fold").onclick=()=>fold(el("edit").hidden);
   document.querySelectorAll(".tabs button").forEach((b,i)=>b.onclick=()=>{
-    document.querySelector(".tabs .on").classList.remove("on");
-    mode=i;b.classList.add("on");render();
+    mode=i;render();
   });
   el("findButton").onclick=()=>{el("find").hidden=false;el("search").focus();};
   el("exitSearch").onclick=()=>{el("find").hidden=true;el("search").value="";render();};

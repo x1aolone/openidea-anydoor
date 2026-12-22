@@ -15,6 +15,19 @@ public class Checks {
      * args 不使用，检查由 -ea 启用。
      */
     public static void main(String[] args) throws Exception {
+        var root = new IllegalArgumentException("格式错误\nAuthorization: Bearer hidden");
+        var nested = new RuntimeException("导入失败", new IllegalStateException("校验失败", root));
+        root.initCause(nested);
+        nested.addSuppressed(new Exception("清理失败 {\"accessToken\":\"hidden\"}"));
+        var trace = FailureTrace.format(nested).toString();
+        assert trace.contains("导入失败") && trace.contains("Caused by: java.lang.IllegalStateException: 校验失败");
+        assert trace.contains("格式错误") && trace.contains("循环引用") && trace.contains("Suppressed: java.lang.Exception: 清理失败");
+        assert !trace.contains("hidden");
+        for (var message : List.of("password='hidden word'", "api_key=hidden", "TOKEN: hidden", "https://user:hidden@localhost", "Cookie: sid=hidden", "Bearer hidden")) {
+            assert !FailureTrace.format(new Exception(message)).toString().contains("hidden");
+        }
+        assert FailureTrace.format(new Exception()).get(0).getAsString().equals("java.lang.Exception");
+        assert FailureTrace.format(new Exception("x".repeat(100000))).toString().contains("截断");
         var text = "package demo; import java.util.List; public class Sample {public void go(){} public void go(List<Long> items, int[] ids){} }";
         var method = Source.locate(text, text.lastIndexOf("go"));
         assert method.names().equals(List.of("items", "ids"));

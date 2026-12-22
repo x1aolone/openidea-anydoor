@@ -198,7 +198,7 @@ el("export").onclick=guard(()=>{
   if(confirmOnce("export"+content,"请检查参数中没有个人或敏感数据，将复制到剪贴板")) send("copy",{content,share:true});
 });
 el("import").onclick=()=>{fold(true);el("settingsPane").hidden=true;params.focus();params.select();statusText("按 ⌘V 粘贴分享的 JSON，检查后点击保存组。不会自动执行。");};
-el("copy").onclick=()=>send("copy",{content:resultText});
+el("copy").onclick=()=>send("copy",{content:mode===3?traceLines.join("\n"):resultText});
 function refreshList(){
   clearTimeout(poll);
   if(!submitting)send("listRecent",{requestId:selected||records.find(r=>r.current&&same(r.target,currentTarget()))?.requestId});
@@ -280,9 +280,10 @@ function display(r){
   resultText=total&&batchResults.length>1?"["+batchResults.join(",")+"]":value;
   if(resultText.length>65536)resultText=JSON.stringify("批量内容过长，请逐条查看最近调用");
   if(previousId!==r.requestId){expanded.clear();el("search").value="";}
+  setTrace(r);
   guard(render)();
   statusText([invalidated?"旧进程已退出或失效，请重新选择":"",origin,unknown?"结果未知，可能已执行，请先核对控制台":"",r.error,r.displayError,r.warning,
-    (unknown||r.error||r.exception||r.displayError)?r.requestId:""].filter(Boolean).join(" · "),!!(unknown||r.error||r.exception||r.displayError));
+    (unknown||r.error||r.displayError)?r.requestId:""].filter(Boolean).join(" · "),!!(unknown||r.error||r.exception||r.displayError));
   if(r.error&&own&&params.value===submitted){
     const key=r.error.split(/[ .[]/)[0],i=params.value.indexOf(JSON.stringify(key));
     if(i>=0)params.setSelectionRange(i,i+key.length+2);
@@ -299,7 +300,7 @@ function reconcile(rows){
   if(match&&!submitting){
     const firstRestore=!selected;
     display(match);
-    if(firstRestore&&match.seq===4&&!match.resultText&&!match.expired&&match.returnKind==="value")refreshList();
+    if(firstRestore&&match.seq===4&&!match.resultText&&!match.expired&&(match.returnKind==="value"||match.exception&&!match.stack))refreshList();
   }
   else if(selected&&!match&&!submitting){
     if(active){unknown=active;queue=[];active="";statusText("结果未知，请核对控制台 · "+unknown,true);}

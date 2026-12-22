@@ -22,4 +22,4 @@ jobs:
           bash scripts/build.sh
           bash scripts/test.sh
           cargo test --locked
-          (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.0.oiplugin.sha256)
+          (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.1.oiplugin.sha256)

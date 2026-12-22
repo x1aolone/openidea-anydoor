@@ -18,7 +18,7 @@ cp target/wasm32-wasip2/release/openidea_anydoor.wasm dist/stage/dist/plugin.was
 cp plugin.toml dist/stage/
 cp -R web dist/stage/
 cp LICENSE NOTICE dist/stage/web/
-pkg=x1aolone.anydoor-0.3.0.oiplugin
+pkg=x1aolone.anydoor-0.3.1.oiplugin
 scripts/cli.sh check stage
 scripts/cli.sh pack stage --out "$pkg"
 scripts/cli.sh check "$pkg"

@@ -109,10 +109,17 @@ public final class Agent {
         result.addProperty("elapsedMs", (System.nanoTime() - started) / 1000000);
         var state = result.has("error") ? "REJECTED" : result.get("state").getAsString();
         if (result.has("error") && result.get("seq").getAsInt() >= 2) state = "UNKNOWN";
+        var summary = "[AnyDoor] " + data.getProperty("id") + " " + state + " " + result.get("elapsedMs") + " ms";
+        if (result.has("stack")) {
+            var trace = new StringJoiner(System.lineSeparator()).add(summary);
+            result.getAsJsonArray("stack").forEach(line -> trace.add(line.getAsString()));
+            System.err.println(trace);
+        } else {
+            System.out.println(summary);
+        }
         if (data.containsKey("ephemeral")) Receipt.seal(result, data.getProperty("ephemeral"));
         publish(receipt, result, state, 4);
         if (result.has("resultText") || result.has("stack") || result.has("sealed")) receipt.scheduleExpiry();
-        System.out.println("[AnyDoor] " + data.getProperty("id") + " " + state + " " + result.get("elapsedMs") + " ms");
     }
 
     private static final class Rejected extends IllegalStateException {
@@ -243,9 +250,7 @@ public final class Agent {
             result.addProperty("state", "FAILED");
             result.addProperty("durationMs", (System.nanoTime() - start) / 1000000);
             result.addProperty("exception", cause.getClass().getName());
-            var stack = new JsonArray();
-            Arrays.stream(cause.getStackTrace()).limit(12).forEach(frame -> stack.add(frame.toString()));
-            result.add("stack", stack);
+            result.add("stack", FailureTrace.format(cause));
             return;
         }
         result.addProperty("durationMs", (System.nanoTime() - start) / 1000000);

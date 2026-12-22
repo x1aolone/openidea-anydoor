@@ -1,8 +1,10 @@
 # AnyDoor for OpenIDEA
 
-**0.3.0 本地试用版** · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
+**0.3.1** · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
 
 在受信任的本地 Java 项目中直接调用 Spring 单例方法。执行使用目标应用现有的权限、数据源和事务，可能发起网络请求或修改数据。只在隔离的开发环境使用，不要提交真实凭据或个人敏感数据。
+
+升级到 0.3.1 后，已加载旧版 AnyDoor Agent 的本地应用请在方便时重启，以加载新的异常诊断功能。
 
 ## 日常使用
 
@@ -29,7 +31,7 @@
 - 包装类型 Long 模板为 null，请填入正确值。无参方法用 `{}`。支持基本类型、包装类型、String、BigDecimal、BigInteger、枚举、LocalDate、LocalDateTime、数组、常用 List / Set、字符串键 Map 和具有无参构造器的普通 DTO。只转换方法声明的类型。DTO 中缺失字段保留初始值，显式 null 会赋空，基本类型拒绝 null。
 - 点击“补全缺失键”补齐顶层方法参数。“定位源码”回到声明文件。数字格式化保留 64 位整数和小数原文。参数最多 65536 字符、嵌套 16 层。整体请求含源码不得超过 1 MiB。
 - “参数管理”可指定有歧义时的 Bean 名称。按项目、模块、类、方法、有序类型及参数名隔离历史。默认只存在插件会话内，提交后可复用。每个方法最多 20 组，支持逐组删除、清空项目。可选本机持久化会保存该方法的全部组，关闭后删除对应持久化副本。敏感字段按常见名称筛除，不能保证识别所有敏感值。
-- 分享采用手动复制 JSON 给同事，对方选“粘贴导入”后按 ⌘V，检查后保存。不会自动上传、同步或执行。剪贴板可能被系统同步，分享前自行检查。结果可搜索、展开或复制，异常展示类型和最多 12 帧堆栈。结果限制深度、节点数和字符串长度，循环引用和超限内容会标记。
+- 分享采用手动复制 JSON 给同事，对方选“粘贴导入”后按 ⌘V，检查后保存。不会自动上传、同步或执行。剪贴板可能被系统同步，分享前自行检查。结果可搜索、展开或复制，业务异常默认展示脱敏消息、原因链和附加异常，框架栈可展开，复制异常会包含折叠帧。应用标准错误流会同时打印请求编号和同一份堆栈，关闭面板不会阻止打印。诊断最多 16 个异常、每个 256 帧、消息 2048 字符，总计约 24K 字符。常见凭据字段后的内容会隐藏，无法保证识别任意业务隐私。结果过期和关闭留存不清除应用控制台、外部日志或剪贴板。结果限制深度、节点数和字符串长度，循环引用和超限内容会标记。
 - 批量输入形如 `[{"name":"Ada"},{"name":"Grace"}]`，在参数管理中连续点击两次“串行批量”确认数量，最多 5 次。遇到拒绝、异常或未知结果停止后续提交，已执行项不会回滚。
 
 ## 权限与运行范围
@@ -46,11 +48,11 @@
 1. 使用 macOS Apple Silicon、OpenIDEA 插件 API 1.21 和完整的 JDK 17 或 21。校验安装包：
 
    ~~~sh
-   (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.0.oiplugin.sha256)
+   (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.1.oiplugin.sha256)
    echo "$(/usr/libexec/java_home -v 21)/bin/java"
    ~~~
 
-2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.0.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
+2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.1.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
 3. 检查 editor.read、project.read、code.semantics、process:java、storage、clipboard。宿主的 clipboard 授权包含 Webview 读写能力，当前页面只主动复制，导入由用户粘贴。Installed → AnyDoor → Permissions 指定真实 JDK 的 bin/java，避免 jenv 转发脚本。无需改系统默认 JDK。
 4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.2.0。若无回退按钮，校验 dist 根目录的 0.2.0 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
 

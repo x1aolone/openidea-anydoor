@@ -1,7 +1,7 @@
 id = "x1aolone.anydoor"
 name = "AnyDoor"
 description = "在本地 Spring 应用中调试 Java 方法，复用参数并查看结果。"
-version = "0.3.0"
+version = "0.3.1"
 authors = ["x1aolone"]
 license = "Apache-2.0"
 homepage = "https://github.com/x1aolone/openidea-anydoor"

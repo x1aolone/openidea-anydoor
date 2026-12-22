@@ -23,6 +23,9 @@ const path=require("node:path");
         if(op==="submit"){
           records=[{requestId:ticket,state:"SUCCEEDED",seq:4,target,source,current:true,durationMs:50,
             resultText:'{"orderStatus":"READY","items":{"shipping":{"country":"US","id":9223372036854775807}}}'}];
+          if(window.fail) records=[{...records[0],state:"FAILED",resultText:undefined,exception:"java.lang.RuntimeException",
+            stack:["java.lang.RuntimeException: 导入失败 <img>","    at demo.Service.go(Service.java:87)",
+              "    at java.base/java.lang.reflect.Method.invoke(Method.java:566)","Caused by: java.lang.IllegalArgumentException: 第 32 行错误"]}];
           reply({...records[0],ticket:"two"});
         }
         if(op==="copy")window.copied=content;
@@ -82,6 +85,28 @@ const path=require("node:path");
       assert.ok(await page.evaluate(()=>document.querySelector("header").scrollWidth<=innerWidth));
       await page.setViewportSize({width:900,height:640});
     }
+    await page.goto("file://"+path.resolve("web/index.html")+"?failure");
+    await page.evaluate(()=>window.fail=true);
+    await page.click("#run");
+    await page.waitForSelector("#traceTab.on");
+    assert.match(await page.innerText("#code"),/Service.java:87/);
+    assert.match(await page.innerText("#code"),/Caused by: .*第 32 行错误/);
+    assert.equal(await page.locator("#code img").count(),0);
+    assert.equal(await page.locator("#code details[open]").count(),0);
+    await page.click("#copy");
+    assert.match(await page.evaluate(()=>window.copied),/Method.invoke/);
+    await page.click("#code summary");
+    assert.equal(await page.locator("#code details[open]").count(),1);
+    await page.getByRole("button",{name:"JSON",exact:true}).click();
+    assert.match(await page.innerText("#code"),/stack/);
+    await page.click("text=原文");
+    assert.match(await page.innerText("#code"),/exception/);
+    await page.click("#traceTab");
+    await page.evaluate(()=>window.fail=false);
+    await page.waitForFunction(()=>Date.now()-lastRun>=450);
+    await page.click("#run");
+    await page.waitForSelector("#traceTab",{state:"hidden"});
+    assert.doesNotMatch(await page.innerText("#pane"),/导入失败/);
     assert.deepEqual(errors,[]);
     console.log("两个布局、键盘、树形、搜索、复制和窄窗通过");
   }finally{await browser.close();}

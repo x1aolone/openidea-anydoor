@@ -50,7 +50,10 @@ public class QueryService implements Query {
     }
 
     public String failure() {
-        throw new IllegalStateException("示例敏感异常正文不得展示");
+        var cause = new IllegalArgumentException("第 32 行格式错误 password=示例敏感异常正文不得展示");
+        var failure = new IllegalStateException("校验失败 Authorization: Bearer demo-private", cause);
+        failure.addSuppressed(new RuntimeException("关闭失败 token=demo-hidden"));
+        throw failure;
     }
 
     public void slow() throws InterruptedException {
