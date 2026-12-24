@@ -15,10 +15,10 @@ bash scripts/java.sh
 cargo build --locked --target wasm32-wasip2 --release
 mkdir -p dist/stage/dist
 cp target/wasm32-wasip2/release/openidea_anydoor.wasm dist/stage/dist/plugin.wasm
-cp plugin.toml dist/stage/
+cp plugin.toml CHANGELOG.md CHANGELOG.zh-CN.md dist/stage/
 cp -R web dist/stage/
 cp LICENSE NOTICE dist/stage/web/
-pkg=x1aolone.anydoor-0.3.1.oiplugin
+pkg=x1aolone.anydoor-0.3.2.oiplugin
 scripts/cli.sh check stage
 scripts/cli.sh pack stage --out "$pkg"
 scripts/cli.sh check "$pkg"

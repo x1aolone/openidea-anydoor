@@ -1,4 +1,4 @@
-# AnyDoor for OpenIDEA
+# <img src="web/icon.svg" width="44" alt=""> AnyDoor for OpenIDEA
 
 从 OpenIDEA 直接调用本地 Spring Bean 方法，查看返回值和异常链。
 Call Spring Bean methods in a running local JVM and inspect results and exception chains.
@@ -38,11 +38,19 @@ If the JVM already loaded the previous Agent, restart that local application aft
 
 ---
 
-**0.3.1** · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
+**0.3.2** · [更新记录](CHANGELOG.zh-CN.md) · [Changelog](CHANGELOG.md) · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
 
 在受信任的本地 Java 项目中直接调用 Spring 单例方法。执行使用目标应用现有的权限、数据源和事务，可能发起网络请求或修改数据。只在隔离的开发环境使用，不要提交真实凭据或个人敏感数据。
 
 升级到 0.3.1 后，已加载旧版 AnyDoor Agent 的本地应用请在方便时重启，以加载新的异常诊断功能。
+
+## 界面预览 / Screenshots
+
+示例数据 / Sample data
+
+| JSON 参数与结果 / JSON | 树形结果 / Tree | 异常链 / Exception |
+| --- | --- | --- |
+| ![JSON](docs/images/json.png) | ![Tree](docs/images/tree.png) | ![Exception](docs/images/exception.png) |
 
 ## 日常使用
 
@@ -86,13 +94,13 @@ If the JVM already loaded the previous Agent, restart that local application aft
 1. 使用 macOS Apple Silicon、OpenIDEA 插件 API 1.21 和完整的 JDK 17 或 21。校验安装包：
 
    ~~~sh
-   (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.1.oiplugin.sha256)
+   (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.2.oiplugin.sha256)
    echo "$(/usr/libexec/java_home -v 21)/bin/java"
    ~~~
 
-2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.1.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
+2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.2.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
 3. 检查 editor.read、project.read、code.semantics、process:java、storage、clipboard。宿主的 clipboard 授权包含 Webview 读写能力，当前页面只主动复制，导入由用户粘贴。Installed → AnyDoor → Permissions 指定真实 JDK 的 bin/java，避免 jenv 转发脚本。无需改系统默认 JDK。
-4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.3.0。若无回退按钮，校验 dist 根目录的 0.3.0 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
+4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.3.1。若无回退按钮，校验 dist 根目录的 0.3.1 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
 
 ## 快速示例
 
