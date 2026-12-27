@@ -146,3 +146,12 @@ test("旧版异常恢复为 Java 栈，过期后不再保留复制内容",()=>{
   field("copy").click();
   assert.doesNotMatch(messages.at(-1).content,/Service.java/);
 });
+
+test("静态方法标记访问级别并隐藏 Bean 参数",()=>{
+  const {field,post}=panel();
+  post({source:{className:"Tool",methodName:"format",types:["java.lang.String"],names:["value"],staticAccess:"private"},
+    ticket:"first",targets:[{pid:1,main:"Demo",start:"2026-01-01"}],history:{},diagnostics:[]});
+  assert.match(field("desc").textContent,/private static/);
+  assert.equal(field("bean").hidden,true);
+  assert.equal(field("signature").textContent,"format()");
+});

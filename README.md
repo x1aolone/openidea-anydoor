@@ -1,18 +1,18 @@
 # <img src="web/icon.svg" width="44" alt=""> AnyDoor for OpenIDEA
 
-从 OpenIDEA 直接调用本地 Spring Bean 方法，查看返回值和异常链。
-Call Spring Bean methods in a running local JVM and inspect results and exception chains.
+从 OpenIDEA 直接调用本地静态方法和 Spring Bean 方法，查看返回值和异常链。
+Call static methods and Spring Bean methods in a running local JVM and inspect results and exception chains.
 
 **中文 · 快速上手**
 
 1. 在 Settings → Plugins → Marketplace 搜索 **AnyDoor** 并安装。在插件权限中为 Java 选择完整 JDK 17 或 21 的 `bin/java`。
-2. 用 Run 或 Debug 启动本地 Spring 应用。保存源码，将光标放在 Spring 单例 Bean 的 public 实例方法内，右键选择 **Run AnyDoor**（⌘⌥⇧D）。
+2. 用 Run 或 Debug 启动本地 Java 应用。保存源码，将光标放在顶层类的 public/private 静态方法或 Spring 单例的 public 实例方法内，右键选择 **Run AnyDoor**（⌘⌥⇧D）。
 3. 核对应用和 PID，按参数名填写 JSON，按 **⌘Enter** 执行。无参方法用 `{}`。失败时可在弹窗和应用控制台查看脱敏异常链。
 
 **English · Quick start**
 
 1. Install **AnyDoor** from Settings → Plugins → Marketplace. In the plugin permissions, select `bin/java` from a full JDK 17 or 21.
-2. Run or debug a local Spring app. Save the source, place the cursor inside a public instance method on a singleton Spring Bean, then right-click and select **Run AnyDoor** (⌘⌥⇧D).
+2. Run or debug a local Java app. Save the source, place the cursor inside a public or private static method of a top-level class or a public instance method of a singleton Spring Bean, then right-click and select **Run AnyDoor** (⌘⌥⇧D).
 3. Check the app and PID. Enter JSON keyed by parameter name and press **⌘Enter**. Use `{}` for a method with no arguments. On failure, inspect the redacted exception chain in the dialog or application console.
 
 **示例 / Example** · [GreetingService.java](examples/spring-demo/src/main/java/demo/GreetingService.java)
@@ -38,11 +38,15 @@ If the JVM already loaded the previous Agent, restart that local application aft
 
 ---
 
-**0.3.2** · [更新记录](CHANGELOG.zh-CN.md) · [Changelog](CHANGELOG.md) · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
+**0.3.3** · [更新记录](CHANGELOG.zh-CN.md) · [Changelog](CHANGELOG.md) · [V3 验收与限制](docs/verification-v3.md) · [V3 方案](docs/implementation-plan-v3.md) · [V2 验收与限制](docs/verification-v2.md) · [改进方案](docs/implementation-plan-v2.md) · [首版记录](docs/verification.md)
 
-在受信任的本地 Java 项目中直接调用 Spring 单例方法。执行使用目标应用现有的权限、数据源和事务，可能发起网络请求或修改数据。只在隔离的开发环境使用，不要提交真实凭据或个人敏感数据。
+在受信任的本地 Java 项目中直接调用静态方法或 Spring 单例方法。执行使用目标应用现有的权限、数据源和事务，可能发起网络请求或修改数据。只在隔离的开发环境使用，不要提交真实凭据或个人敏感数据。
 
-升级到 0.3.1 后，已加载旧版 AnyDoor Agent 的本地应用请在方便时重启，以加载新的异常诊断功能。
+升级到 0.3.3 后，如本地应用已加载旧 Agent，请重启该应用后再调用静态方法。只打开过面板无需重启。插件使用完整 JDK 17 或 21，目标应用可继续使用 JDK 11。打开失败时查看弹窗中的原因和操作提示。
+
+## 静态调用
+
+用多模块示例启动应用后，打开 [StaticAssembler.java](examples/multi-demo/service/src/main/java/sample/StaticAssembler.java)。选中 `format(String value)`，输入 `{"value":"Ada"}`，预期返回 `private:Ada`。静态调用不查找 Bean，不经过 Spring 代理，可能触发类初始化和业务副作用。私有方法仍受 JVM 模块访问限制。
 
 ## 界面预览 / Screenshots
 
@@ -54,7 +58,7 @@ If the JVM already loaded the previous Agent, restart that local application aft
 
 ## 日常使用
 
-1. 正常 Run 或 Debug 启动本地应用。保存源码。光标停在公开实例方法的声明或方法体内。
+1. 正常 Run 或 Debug 启动本地应用。保存源码。光标停在支持的静态方法或公开实例方法的声明或方法体内。
 2. 按 **⌘⌥⇧D** 或在编辑器右键选择 **Run AnyDoor**。唯一候选自动选中。核对模块、主类、模式、JDK、架构、PID 和启动时间。多个候选请手选。
 3. 输入以参数名为键的 JSON 对象，按 **⌘Enter**。结果区 ⋯ 请求详情和应用控制台显示同一请求编号。窗口内可直接改参再次运行。普通 Enter 换行，**⌘⌥L** 格式化，**Esc** 关闭。
 4. 切换文件后按 **⌘⌥⇧S** 或选择 **Reopen Last AnyDoor**。会重新检查上次文件及方法，不会自动执行。应用重启后点击“刷新”，若旧进程消失，核对新实例再运行。
@@ -84,7 +88,7 @@ If the JVM already loaded the previous Agent, restart that local application aft
 
 目前支持 macOS Apple Silicon 本地开发环境。插件需要以下六项权限。
 
-- `process:java` 是高风险权限。插件通过指定的 JDK 启动 Bridge，枚举本机 JVM，复核源码、编译产物和进程身份。点击运行后通过 Java Attach 加载 Agent，在目标进程的权限下调用 Spring 方法。查询回执也使用 Bridge，不会再次调用业务方法。
+- `process:java` 是高风险权限。插件通过指定的 JDK 启动 Bridge，枚举本机 JVM，复核源码、编译产物和进程身份。点击运行后通过 Java Attach 加载 Agent，在目标进程的权限下调用静态或 Spring 实例方法。查询回执也使用 Bridge，不会再次调用业务方法。
 - `editor.read`、`project.read`、`code.semantics` 用于获取当前光标、核对已保存的源码和 Java 方法签名。
 - `storage` 用于本地任务索引、回执、插件资源、偏好及可选参数历史。
 - `clipboard` 用于手动复制参数与结果。分享前检查是否包含敏感信息。
@@ -94,13 +98,13 @@ If the JVM already loaded the previous Agent, restart that local application aft
 1. 使用 macOS Apple Silicon、OpenIDEA 插件 API 1.21 和完整的 JDK 17 或 21。校验安装包：
 
    ~~~sh
-   (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.2.oiplugin.sha256)
+   (cd dist && shasum -a 256 -c x1aolone.anydoor-0.3.3.oiplugin.sha256)
    echo "$(/usr/libexec/java_home -v 21)/bin/java"
    ~~~
 
-2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.2.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
+2. Settings → Plugins → Manage Plugins → Install Plugin from Package File，选择 `dist/x1aolone.anydoor-0.3.3.oiplugin`。若 macOS 禁用“打开”，选同一构建的 `dist/stage/plugin.toml`，保持同级 dist 和 web 完整。未签名包仅从自己信任的来源安装。
 3. 检查 editor.read、project.read、code.semantics、process:java、storage、clipboard。宿主的 clipboard 授权包含 Webview 读写能力，当前页面只主动复制，导入由用户粘贴。Installed → AnyDoor → Permissions 指定真实 JDK 的 bin/java，避免 jenv 转发脚本。无需改系统默认 JDK。
-4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.3.1。若无回退按钮，校验 dist 根目录的 0.3.1 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
+4. 回退前先导出需要保留的非敏感参数。优先使用 Installed → AnyDoor → Roll Back to 0.3.2。若无回退按钮，校验 dist 根目录的 0.3.2 包和对应摘要后再安装。卸载会清理插件存储。旧版本已加载至应用进程时，安排重启该开发应用以卸载残留类及原生库。升级本身不要求重启整个 IDE。
 
 ## 快速示例
 
@@ -141,7 +145,7 @@ bash scripts/multi-demo.sh cglib
 
 | 现象 | 处理 |
 |---|---|
-| 无法确认方法 | 确认项目受信任、文件已保存、Java 语言服务就绪，光标位于顶层类的公开实例方法内 |
+| 无法确认方法 | 确认项目受信任、文件已保存、Java 语言服务就绪，光标位于顶层类的公开实例方法或 public/private 静态方法内 |
 | 无候选 | 检查同用户、工作目录、标准 src/main/java、Maven target/classes 或 OpenIDEA model.json 与实际输出、可读的 classpath 参数文件。仅支持本机常规 Java 主类，不支持远程、容器和 fat JAR |
 | 参数名或签名不符 | 使用 javac -parameters 或 -g 重新编译。原始集合、泛型变量、嵌套类等无法精确解析时不调用 |
 | 旧字节码 | 完整编译并重启目标开发应用。时间戳与签名不能证明热替换后的字节码完全一致 |
@@ -175,4 +179,4 @@ node tests/webview.cjs
 
 使用隔离 Rust 工具链时先将 CARGO_HOME、RUSTUP_HOME 分别指向仓库下 .work/cargo、.work/rustup，并将 .work/cargo/bin 加入 PATH。前端测试使用 Node 22，集成脚本使用 Python 3.12.7 和本机三套 JDK，具体路径见 [integration.py](tests/integration.py)。测试脚本只调用自建示例。设置 VERIFY_INSTALLED_V2=1 可用本机保留的可信 0.2.0 Bridge 验证旧版拒绝。普通 CI 只构建及检查，不签名或发布。
 
-[宿主](src/lib.rs) 核对项目和语义，签发请求编号。[发现模块](java/bridge/Discovery.java) 通过本机 lsof 读取同用户 JVM 工作目录。[Bridge](java/bridge/Bridge.java) 核对启动类与目标类来源，受限文件传递参数和回执。[Agent](java/agent/Agent.java) 只通过已初始化单例及其代理调用。[NOTICE](NOTICE) 记录上游与依赖许可。
+[宿主](src/lib.rs) 核对项目和语义，签发请求编号。[发现模块](java/bridge/Discovery.java) 通过本机 lsof 读取同用户 JVM 工作目录。[Bridge](java/bridge/Bridge.java) 核对启动类与目标类来源，受限文件传递参数和回执。[Agent](java/agent/Agent.java) 通过已初始化单例及其代理调用实例方法，静态方法直接调用。[NOTICE](NOTICE) 记录上游与依赖许可。

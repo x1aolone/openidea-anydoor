@@ -1,3 +1,7 @@
+## 0.3.3
+
+Call public and private static methods without a Spring Bean. Opening errors appear in a dialog. If the Bridge fails to start, AnyDoor checks the configured Java version. Restart local apps that loaded the previous Agent before testing static calls.
+
 ## 0.3.2
 
 New folded A icon, localized plugin overview and release notes. No new permissions.

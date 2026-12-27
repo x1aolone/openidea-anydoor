@@ -1,3 +1,7 @@
+## 0.3.3
+
+支持顶层类的 public static 和 private static 方法，无需 Spring Bean。打开面板失败时弹窗提示，Bridge 启动失败时检测插件 Java 版本。已加载旧 Agent 的应用请先重启再试静态调用。
+
 ## 0.3.2
 
 启用折带字母 A 图标，新增中英文插件介绍和版本记录。没有新增权限。

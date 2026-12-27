@@ -56,7 +56,28 @@ fn bridge(project: &Project, request: &Value) -> Result<Value, Error> {
     ];
     let output = project.run_process("java", &args, Some(&request.to_string()))?;
     if output.status != Some(0) {
-        return Err("无法启动 Bridge，请将插件的 java 指向 JDK 17 或 21".into());
+        // 只在启动失败后检查同一授权程序，不重发请求，也不回显可能含敏感信息的 stderr。
+        let version = project
+            .run_process("java", &["-version".into()], None)
+            .ok()
+            .and_then(|v| {
+                let text = format!("{}\n{}", v.stderr, v.stdout);
+                let raw = text.split_once("version \"")?.1;
+                let major = raw.strip_prefix("1.").unwrap_or(raw);
+                major
+                    .split(|c: char| !c.is_ascii_digit())
+                    .next()?
+                    .parse::<u32>()
+                    .ok()
+            });
+        let reason = match version {
+            Some(v) if v < 17 => format!("插件正在使用 Java {v}，启动 Bridge 至少需要 JDK 17。"),
+            Some(v) => format!("Java {v} 启动 Bridge 失败，请检查 JDK 完整性和插件资源。"),
+            None => "无法启动 Bridge 或确定 Java 版本。".into(),
+        };
+        return Err(Error::Failed(format!(
+            "{reason}\nSettings → Plugins → Installed → AnyDoor → Permissions → process:java → Choose executable，选择完整 JDK 17 或 21 的 bin/java，避开 jenv 转发脚本。无需修改应用 JDK。"
+        )));
     }
     serde_json::from_str(output.stdout.trim())
         .map_err(|_| Error::Failed("Java 回执格式错误".into()))
@@ -99,6 +120,18 @@ impl Plugin for AnyDoor {
         ctx: &Invocation,
         _: Option<&str>,
     ) -> Result<Option<String>, Error> {
+        let result = self.open_panel(id, ctx);
+        if let Err(error) = &result {
+            // 宿主可能只把命令错误写进通知中心。对话框仅作提示，不会重试调用。
+            let _ = host::confirm("AnyDoor · 无法打开面板", &error.to_string());
+        }
+        result
+    }
+}
+
+impl AnyDoor {
+    /// id 是插件命令，ctx 提供当前编辑器与可信项目。
+    fn open_panel(&mut self, id: &str, ctx: &Invocation) -> Result<Option<String>, Error> {
         let project = ctx.project().ok_or("请打开本地项目")?;
         let root = project.root()?;
         if id == "recent" {
@@ -477,6 +510,38 @@ mod tests {
     }
 
     #[test]
+    fn bridge_diagnoses_old_java_without_retrying_request() {
+        let host =
+            MockHost::install().with_capabilities(&["project.read", "process:java", "storage"]);
+        host.set_project_root(Some("/demo"));
+        host.on_process("java", |args, input| {
+            let probe = args == ["-version"];
+            assert_eq!(input.is_none(), probe);
+            Ok(openidea_plugin::ProcessOutput {
+                status: Some(if probe { 0 } else { 1 }),
+                stdout: String::new(),
+                stderr: if probe {
+                    "openjdk version \"11.0.16\"".into()
+                } else {
+                    "sensitive".into()
+                },
+            })
+        });
+        let message = bridge(
+            &host.invocation().project().unwrap(),
+            &json!({"op":"inspect"}),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            message.contains("Java 11") && message.contains("Choose executable"),
+            "{message}"
+        );
+        assert!(!message.contains("sensitive"));
+        assert_eq!(host.process_runs().len(), 2);
+    }
+
+    #[test]
     fn no_language_service_or_permission_no_java() {
         let host = MockHost::install().with_capabilities(&["editor.read", "project.read"]);
         host.set_project_root(Some("/demo"));
@@ -487,7 +552,9 @@ mod tests {
             &[(0, 23, 0, 23)],
         );
         let mut app = AnyDoor::default();
+        host.answer_next_prompt(Some(&[]));
         assert!(app.run_command("run", &host.invocation(), None).is_err());
+        assert!(!host::confirm("验证错误提示已消费", "").unwrap());
         let host = host.with_capabilities(&[
             "editor.read",
             "project.read",

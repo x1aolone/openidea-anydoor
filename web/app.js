@@ -84,6 +84,11 @@ function preview(data) {
   el("signature").textContent=source.methodName+"()";
   el("signature").title=el("jump").title=signature(source)+"\n"+data.module+" · "+data.path+":"+(data.line+1);
   el("desc").textContent=source.names.map((n,i)=>source.types[i].split(".").pop()+" "+n).join(", ")||"无参";
+  el("bean").hidden=!!source.staticAccess;
+  if(source.staticAccess){
+    el("bean").value="";
+    el("desc").textContent=source.staticAccess+" static · "+el("desc").textContent;
+  }
   el("desc").title=signature(source);
   target.replaceChildren(new Option("请选择 JVM",""));
   targets.forEach((t,i)=>target.add(new Option(targetLabel(t),String(i))));

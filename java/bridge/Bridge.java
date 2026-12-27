@@ -127,6 +127,7 @@ public final class Bridge {
         dto.setConcurrent(false);
         dto.setProjectBasePath(root.toString());
         var data = arguments(dto, source.names());
+        if (Objects.nonNull(source.staticAccess())) data.setProperty("staticAccess", source.staticAccess());
         data.setProperty("start", selected.start());
         data.setProperty("modified", Long.toString(Files.getLastModifiedTime(file).toMillis()));
         data.setProperty("output", selected.output());

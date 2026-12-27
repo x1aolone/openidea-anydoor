@@ -84,17 +84,24 @@ public final class Agent {
             var start = ProcessHandle.current().info().startInstant().orElseThrow();
             if (!start.toString().equals(data.getProperty("start")) || !Path.of("").toRealPath().toString().equals(data.getProperty("cwd"))) throw new Rejected("进程已变化");
             var classes = instrumentation.getAllLoadedClasses();
-            checkClass(classes, data.getProperty("main"), data.getProperty("mainOutput"), start, 0);
-            var owner = checkClass(classes, data.getProperty("class"), data.getProperty("output"), start, Long.parseLong(data.getProperty("modified")));
+            var main = checkClass(classes, data.getProperty("main"), data.getProperty("mainOutput"), start, 0, null);
+            var loader = data.containsKey("staticAccess") ? main.getClassLoader() : null;
+            var owner = checkClass(classes, data.getProperty("class"), data.getProperty("output"), start, Long.parseLong(data.getProperty("modified")), loader);
             thread.setContextClassLoader(owner.getClassLoader());
             var method = resolve(owner, data);
             var types = method.getGenericParameterTypes();
             var args = new Object[types.length];
             for (var i = 0; i < args.length; i++) args[i] = Values.convert(types[i], JsonParser.parseString(data.getProperty("value" + i)), data.getProperty("name" + i));
-            var vm = VmTool.getInstance(dir.resolve(Agent.class.getProtectionDomain().getCodeSource().getLocation().getPath().endsWith("/v3-worker.jar") ? "v3-libArthasJniLibrary.dylib" : "libArthasJniLibrary.dylib").toString());
-            var context = Class.forName("org.springframework.context.ConfigurableApplicationContext", false, owner.getClassLoader());
-            var bean = singleton(vm, context, owner, data.getProperty("bean"));
-            var callable = callable(bean, method);
+            Object bean = null;
+            var callable = method;
+            if (Modifier.isStatic(method.getModifiers())) {
+                if (!method.trySetAccessible()) throw new Rejected("目标模块不允许访问该静态方法");
+            } else {
+                var vm = VmTool.getInstance(dir.resolve(Agent.class.getProtectionDomain().getCodeSource().getLocation().getPath().endsWith("/v3-worker.jar") ? "v3-libArthasJniLibrary.dylib" : "libArthasJniLibrary.dylib").toString());
+                var context = Class.forName("org.springframework.context.ConfigurableApplicationContext", false, owner.getClassLoader());
+                bean = singleton(vm, context, owner, data.getProperty("bean"));
+                callable = callable(bean, method);
+            }
             publish(receipt, result, "RUNNING", 2);
             invoke(bean, callable, args, result, receipt);
         } catch (Rejected | Values.Binding e) {
@@ -140,10 +147,11 @@ public final class Agent {
     }
 
     /**
-     * classes 为目标快照，name 和 output 必须和 Bridge 解析的类、目录一致。
+     * classes 为目标快照，name 和 output 必须和 Bridge 解析的类、目录一致。loader 仅用于首次加载静态方法所在类，暂不初始化。
      */
-    private static Class<?> checkClass(Class<?>[] classes, String name, String output, Instant start, long modified) throws Exception {
+    private static Class<?> checkClass(Class<?>[] classes, String name, String output, Instant start, long modified, ClassLoader loader) throws Exception {
         var matches = Arrays.stream(classes).filter(c -> c.getName().equals(name)).collect(Collectors.toList());
+        if (matches.isEmpty() && Objects.nonNull(loader)) matches.add(Class.forName(name, false, loader));
         if (matches.size() != 1) throw new Rejected("类未加载或存在多个类加载器 " + name);
         var owner = matches.get(0);
         var location = Path.of(owner.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
@@ -161,11 +169,14 @@ public final class Agent {
         var types = new ArrayList<String>();
         var count = Integer.parseInt(data.getProperty("count"));
         for (var i = 0; i < count; i++) types.add(data.getProperty("type" + i));
+        var access = data.getProperty("staticAccess", "");
+        var isStatic = !access.isEmpty();
         var matches = Arrays.stream(owner.getDeclaredMethods())
             .filter(m -> m.getName().equals(data.getProperty("method")))
-            .filter(m -> Modifier.isPublic(m.getModifiers()) && !Modifier.isStatic(m.getModifiers()))
+            .filter(m -> Modifier.isStatic(m.getModifiers()) == isStatic)
+            .filter(m -> "private".equals(access) ? Modifier.isPrivate(m.getModifiers()) : Modifier.isPublic(m.getModifiers()))
             .filter(m -> !m.isSynthetic() && !m.isBridge())
-            .filter(m -> Arrays.stream(m.getParameterTypes()).map(Class::getTypeName).collect(Collectors.toList()).equals(types))
+            .filter(m -> Arrays.stream(m.getParameterTypes()).map(Class::getCanonicalName).collect(Collectors.toList()).equals(types))
             .collect(Collectors.toList());
         if (matches.size() != 1) throw new Rejected("方法签名无唯一匹配，请核对编译产物");
         var method = matches.get(0);
@@ -184,7 +195,7 @@ public final class Agent {
                 };
             }
         }, ClassReader.SKIP_FRAMES);
-        var slot = 1;
+        var slot = isStatic ? 0 : 1;
         for (var i = 0; i < count; i++) {
             var p = parameters[i];
             var name = data.getProperty("name" + i);

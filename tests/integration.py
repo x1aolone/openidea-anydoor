@@ -98,6 +98,24 @@ def exercise(home, jdk, disabled, variant):
                 print(jdk, variant, '不可靠参数绑定已拒绝')
                 return
             assert bound.get('resultText') == '9', bound
+            tool = SOURCE.with_name('StaticAssembler.java')
+            text = tool.read_text()
+            for signature, content, expected in [
+                ('format(long', '{"state":"READY","second":1.5,"first":10}', 'READY:8.5'),
+                ('format(String', '{"value":"Ada"}', 'private:Ada'),
+                ('label(StaticAssembler.Row', '{"row":{"name":"Ada"}}', 'Ada'),
+                ('fail()', '{}', None),
+            ]:
+                call = dict(op='inspect', path=str(tool), text=text, cursor=text.index(signature))
+                preview = send(home, call)
+                assert preview['source']['staticAccess'] == ('private' if signature == 'format(String' else 'public')
+                instance, = [t for t in preview['targets'] if t['pid'] == str(process.pid)]
+                final = send(home, dict(call, op='run', target=instance, content=content, requestId=str(uuid.uuid4())))
+                if expected is None:
+                    assert final['state'] == 'FAILED' and '静态调用失败' in final['stack'][0], final
+                else:
+                    assert final['state'] == 'SUCCEEDED' and json.loads(final['resultText']) == expected, final
+            print(jdk, '非 Bean 静态方法、私有重载、宽参数、嵌套枚举、DTO 及异常通过')
             request.update(op='run', target=target, requestId=str(uuid.uuid4()), content='{"userId":9223372036854775807}')
             assert send(home, dict(request, target=dict(target, start='invalid'))).get('error')
             projects[1]['dir'] = str(BASE)

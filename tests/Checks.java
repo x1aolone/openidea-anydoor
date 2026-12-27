@@ -33,6 +33,17 @@ public class Checks {
         assert method.names().equals(List.of("items", "ids"));
         assert method.types().equals(List.of("java.util.List", "int[]"));
         assert Source.locate(text, text.indexOf("go")).types().isEmpty();
+        var tool = "package demo; import sample.Outer; class Tool { public static void run(Outer.Data dto){} private static void secret(){} private void blocked(){} }";
+        var run = Source.locate(tool, tool.indexOf("run"));
+        assert run.staticAccess().equals("public") && run.types().equals(List.of("sample.Outer.Data"));
+        assert Source.locate(tool, tool.indexOf("secret")).staticAccess().equals("private");
+        assert method.staticAccess() == null;
+        try {
+            Source.locate(tool, tool.indexOf("blocked"));
+            throw new AssertionError("非公开实例方法应拒绝");
+        } catch (IllegalArgumentException expected) {
+            assert expected.getMessage().contains("public 实例方法");
+        }
         var json = JsonParser.parseString("{\"items\":[{\"x\":9223372036854775807}],\"amount\":2.1500,\"date\":\"2024-02-29\",\"accessToken\":\"hidden\"}");
         var input = (Input) Values.convert(Input.class, json, "input");
         assert input.items.get(0).get("x") == Long.MAX_VALUE;
