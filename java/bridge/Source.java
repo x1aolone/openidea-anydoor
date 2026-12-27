@@ -4,6 +4,7 @@ import com.sun.source.tree.*;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.Trees;
 import java.net.URI;
+import java.nio.file.*;
 import java.util.*;
 import javax.lang.model.element.Modifier;
 import javax.tools.*;
@@ -17,6 +18,57 @@ record Source(String className, String methodName, List<String> types, List<Stri
      * text 为已保存的源码，cursor 是 UTF-16 偏移。
      */
     static Source locate(String text, int cursor) throws Exception {
+        return parse(text, cursor).source();
+    }
+
+    /**
+     * root 和 paths 来自受信项目，name 是字段声明类。只为能对应源码的本地类读取 Javadoc。
+     */
+    static Map<String, String> comments(Path root, List<Path> paths, String name) {
+        var parts = name.split("[$]");
+        var relative = parts[0].replace('.', '/');
+        var docs = new HashMap<String, String>();
+        for (var path : paths) {
+            if (!path.endsWith("target/classes") || !Files.isRegularFile(path.resolve(relative + ".class"))) continue;
+            try {
+                var source = path.getParent().getParent().resolve("src/main/java/" + relative + ".java").toRealPath();
+                if (!source.startsWith(root) || Files.size(source) > 1048576 || Files.getLastModifiedTime(source).compareTo(Files.getLastModifiedTime(path.resolve(relative + ".class"))) > 0) continue;
+                var compiler = ToolProvider.getSystemJavaCompiler();
+                try (var manager = compiler.getStandardFileManager(null, null, java.nio.charset.StandardCharsets.UTF_8)) {
+                    var task = (JavacTask) compiler.getTask(null, manager, new DiagnosticCollector<>(), List.of("-proc:none"), null, manager.getJavaFileObjects(source));
+                    var unit = task.parse().iterator().next();
+                    var trees = Trees.instance(task);
+                    List<? extends Tree> members = unit.getTypeDecls();
+                    for (var part : parts) {
+                        var simple = part.substring(part.lastIndexOf('.') + 1);
+                        var owner = members.stream().filter(t -> t instanceof ClassTree c && c.getSimpleName().contentEquals(simple)).findFirst();
+                        if (owner.isEmpty()) return Map.of();
+                        members = ((ClassTree) owner.get()).getMembers();
+                    }
+                    for (var member : members) {
+                        if (!(member instanceof VariableTree f)) continue;
+                        var doc = trees.getDocComment(trees.getPath(unit, f));
+                        if (Objects.nonNull(doc) && !doc.isBlank()) {
+                            var line = doc.strip().lines().findFirst().orElse("");
+                            docs.put(f.getName().toString(), line.substring(0, Math.min(120, line.length())));
+                        }
+                    }
+                }
+            } catch (java.io.IOException e) {
+                // 源码缺失时仍可根据字节码生成模板。
+                return Map.of();
+            }
+        }
+        return docs;
+    }
+
+    // 备选名称只用于核对编译描述符，不加入历史记录的签名。
+    record Parsed(Source source, List<Set<String>> candidates) {}
+
+    /**
+     * text 为编辑器原文，cursor 是方法内的 UTF-16 偏移。
+     */
+    static Parsed parse(String text, int cursor) throws Exception {
         var file = new SimpleJavaFileObject(URI.create("string:///Current.java"), JavaFileObject.Kind.SOURCE) {
             @Override
             public CharSequence getCharContent(boolean ignoreEncodingErrors) {
@@ -54,6 +106,7 @@ record Source(String className, String methodName, List<String> types, List<Stri
                     }
                 }.scan(method.getBody(), null);
                 var imports = unit.getImports().stream().filter(item -> !item.isStatic()).map(item -> item.getQualifiedIdentifier().toString()).toList();
+                var candidates = new ArrayList<Set<String>>();
                 var typeList = new ArrayList<String>();
                 var nameList = new ArrayList<String>();
                 for (var parameter : method.getParameters()) {
@@ -75,11 +128,26 @@ record Source(String className, String methodName, List<String> types, List<Stri
                         else if (base.equals("BigDecimal")) resolved = "java.math.BigDecimal";
                         else if (unit.getPackageName() != null) resolved = unit.getPackageName() + "." + base;
                     }
-                    typeList.add(resolved + type.substring(base.length()));
+                    var suffix = type.substring(base.length());
+                    typeList.add(resolved + suffix);
+                    var options = new LinkedHashSet<String>();
+                    options.add(resolved + suffix);
+                    var first = base.split("[.]")[0];
+                    if (Character.isUpperCase(first.charAt(0)) && imports.stream().noneMatch(n -> n.endsWith("." + first))) {
+                        var prefix = Objects.isNull(unit.getPackageName()) ? "" : unit.getPackageName() + ".";
+                        options.add(prefix + owner.getSimpleName() + "." + type);
+                        options.add(prefix + type);
+                        for (var item : unit.getImports()) {
+                            var name = item.getQualifiedIdentifier().toString();
+                            if (name.endsWith(".*")) options.add(name.substring(0, name.length() - 1) + type);
+                            else if (item.isStatic() && name.endsWith("." + first)) options.add(name + type.substring(first.length()));
+                        }
+                    }
+                    candidates.add(options);
                     nameList.add(parameter.getName().toString());
                 }
                 var prefix = Objects.isNull(unit.getPackageName()) ? "" : unit.getPackageName() + ".";
-                return new Source(prefix + owner.getSimpleName(), method.getName().toString(), typeList, nameList, isStatic ? (flags.contains(Modifier.PRIVATE) ? "private" : "public") : null);
+                return new Parsed(new Source(prefix + owner.getSimpleName(), method.getName().toString(), typeList, nameList, isStatic ? (flags.contains(Modifier.PRIVATE) ? "private" : "public") : null), candidates);
             }
         }
         throw new IllegalArgumentException("请将光标放在顶层类的 public 实例方法或 public/private 静态方法内");

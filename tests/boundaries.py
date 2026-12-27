@@ -3,6 +3,8 @@ import json
 import os
 import subprocess
 import select
+import tempfile
+import shutil
 import time
 import uuid
 from pathlib import Path
@@ -37,6 +39,24 @@ def boundaries(legacy):
             print(request['requestId'], final['state'], final.get('returnKind'), final.get('displayError'))
             return final
 
+        if not legacy:
+            # 复现安装后带空格的真实 classpath，预览阶段不加载 Agent。
+            with tempfile.TemporaryDirectory(dir=home, prefix='plugin files ') as temp:
+                jars = []
+                for name in ('bridge', 'gson', 'asm'):
+                    jar = Path(temp) / ('v3-' + name + '.jar')
+                    shutil.copyfile(BRIDGE.with_name(name + '.jar'), jar)
+                    jars.append(str(jar))
+                request, _ = inspect(home, 'echo(')
+                target = job('echo(', '{}')['target']
+                request['target'] = target
+                reply = subprocess.run([JAVA, '-cp', os.pathsep.join(jars), 'anydoor.Bridge'], cwd=DEMO,
+                                       input=json.dumps(request), text=True, capture_output=True, check=True, timeout=15)
+                schema = json.loads(reply.stdout)['parameterSchema']
+                assert schema == send(home, request)['parameterSchema']
+                assert schema['fields']['filter']['fields']['state']['choices'] == ['READY', 'DONE']
+                assert '循环' in schema['fields']['filter']['fields']['nested']['reason']
+                print('安装布局与开发布局模板一致')
         if legacy:
             old = Path.home() / 'Library/Application Support/ai.l0ng.openidea/plugins/.data/x1aolone.anydoor/files/bridge.jar'
             first = dict(job('lookup(Long', '{"userId":7}'), op='run')
@@ -75,7 +95,9 @@ def boundaries(legacy):
             assert status(home, hidden, ephemeral=hidden['ephemeral'])['stack'] == failed['stack']
             assert 'stack' not in status(home, hidden, redact=True, ephemeral=hidden['ephemeral'])
             assert status(home, hidden, delete=True)['deleted']
-            assert 'filter.ids[0]' in invoke(job('echo(', '{"filter":{"ids":["bad"]}}'))['error']
+            invalid = job('echo(', '{"filter":{"ids":["bad"]}}')
+            assert 'filter.ids[0]' in send(home, invalid)['error']
+            assert not (BRIDGE.parent / ('task-' + invalid['requestId'])).exists()
             values = invoke(job('echo(', '{"filter":{"password":"sensitive","amount":123456789123.4500}}'))['resultText']
             assert 'sensitive' not in values and '***' in values and '123456789123.4500' in values
             private = dict(job('lookup(Long', '{"userId":123456789}'), ephemeral=uuid.uuid4().hex)

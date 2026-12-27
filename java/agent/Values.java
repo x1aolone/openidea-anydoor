@@ -2,7 +2,6 @@ package anydoor;
 
 import com.google.gson.*;
 import java.lang.reflect.*;
-import java.math.*;
 import java.time.*;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -20,14 +19,28 @@ final class Values {
      * type 是实际声明，value 为原始 JSON，path 为错误定位路径。
      */
     static Object convert(Type type, JsonElement value, String path) {
+        return convert(type, value, path, Map.of());
+    }
+
+    /**
+     * type 为声明类型，value 为 JSON 参数，path 为报错位置，env 为当前类及父类的泛型绑定。
+     */
+    private static Object convert(Type type, JsonElement value, String path, Map<TypeVariable<?>, Type> env) {
         try {
+            if (value.isJsonNull() && (!(type instanceof Class) || !((Class<?>) type).isPrimitive())) return null;
+            if (type instanceof TypeVariable) type = env.getOrDefault(type, type);
+            if (type instanceof WildcardType) {
+                var wildcard = (WildcardType) type;
+                if (wildcard.getLowerBounds().length != 0 || wildcard.getUpperBounds().length != 1) throw new IllegalArgumentException();
+                type = wildcard.getUpperBounds()[0];
+                if (type instanceof TypeVariable) type = env.getOrDefault(type, type);
+            }
             var generic = type instanceof ParameterizedType ? (ParameterizedType) type : null;
             var raw = (Class<?>) (generic == null ? type : generic.getRawType());
-            if (value.isJsonNull() && !raw.isPrimitive()) return null;
             if (raw.isArray()) {
                 var items = value.getAsJsonArray();
                 var array = Array.newInstance(raw.getComponentType(), items.size());
-                for (var i = 0; i < items.size(); i++) Array.set(array, i, convert(raw.getComponentType(), items.get(i), path + "[" + i + "]"));
+                for (var i = 0; i < items.size(); i++) Array.set(array, i, convert(raw.getComponentType(), items.get(i), path + "[" + i + "]", env));
                 return array;
             }
             if (generic != null) {
@@ -35,20 +48,28 @@ final class Values {
                 if (raw == List.class || raw == Collection.class || raw == ArrayList.class || raw == Set.class) {
                     Collection<Object> items = raw == Set.class ? new LinkedHashSet<>() : new ArrayList<>();
                     var i = 0;
-                    for (var item : value.getAsJsonArray()) items.add(convert(types[0], item, path + "[" + i++ + "]"));
+                    for (var item : value.getAsJsonArray()) items.add(convert(types[0], item, path + "[" + i++ + "]", env));
                     return items;
                 }
-                if ((raw == Map.class || raw == HashMap.class) && types[0] == String.class) {
+                if ((raw == Map.class || raw == HashMap.class) && env.getOrDefault(types[0], types[0]) == String.class) {
                     var entries = new LinkedHashMap<String, Object>();
-                    for (var item : value.getAsJsonObject().entrySet()) entries.put(item.getKey(), convert(types[1], item.getValue(), path + ".*"));
+                    for (var item : value.getAsJsonObject().entrySet()) entries.put(item.getKey(), convert(types[1], item.getValue(), path + ".*", env));
                     return entries;
                 }
-                throw new IllegalArgumentException();
+                if (raw.getClassLoader() == null) throw new IllegalArgumentException();
             }
             if (value.isJsonObject() && !raw.isInterface() && raw.getClassLoader() != null && !raw.getName().matches("(java|javax|sun|jdk|org.springframework|com.google|anydoor)\\..*")
                     && !AutoCloseable.class.isAssignableFrom(raw) && !ClassLoader.class.isAssignableFrom(raw) && !Runnable.class.isAssignableFrom(raw)) {
                 var fields = new HashMap<String, Field>();
+                var bindings = new HashMap<>(env);
+                Type declared = type;
                 for (var c = raw; c != Object.class; c = c.getSuperclass()) {
+                    if (declared instanceof ParameterizedType) {
+                        var args = ((ParameterizedType) declared).getActualTypeArguments();
+                        var keys = c.getTypeParameters();
+                        for (var i = 0; i < keys.length; i++) bindings.put(keys[i], bindings.getOrDefault(args[i], args[i]));
+                    }
+                    declared = c.getGenericSuperclass();
                     for (var field : c.getDeclaredFields()) {
                         if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers()) || field.isSynthetic()) continue;
                         if (fields.put(field.getName(), field) != null) throw new IllegalArgumentException();
@@ -61,28 +82,16 @@ final class Values {
                     var field = fields.get(entry.getKey());
                     if (field == null) throw new Binding(path + " 有未知或只读字段");
                     field.setAccessible(true);
-                    field.set(object, convert(field.getGenericType(), entry.getValue(), path + "." + field.getName()));
+                    field.set(object, convert(field.getGenericType(), entry.getValue(), path + "." + field.getName(), bindings));
                 }
                 return object;
             }
             var item = value.getAsJsonPrimitive();
-            var text = item.getAsString();
-            if (item.isString()) {
-                if (raw == LocalDate.class) return LocalDate.parse(text);
-                if (raw == LocalDateTime.class) return LocalDateTime.parse(text);
-                if (raw.isEnum()) {
-                    for (var option : raw.getEnumConstants()) if (((Enum<?>) option).name().equals(text)) return option;
-                    throw new IllegalArgumentException();
-                }
-                if (raw != String.class && raw != char.class && raw != Character.class) throw new IllegalArgumentException();
-            } else if (item.isBoolean()) {
-                if (raw != Boolean.class && raw != boolean.class) throw new IllegalArgumentException();
-            } else {
-                if (raw == BigDecimal.class) return new BigDecimal(text);
-                if (raw == BigInteger.class) return new BigInteger(text);
-                if (raw == String.class || raw == char.class || raw == Character.class) throw new IllegalArgumentException();
+            if (raw.isEnum() && item.isString()) {
+                for (var option : raw.getEnumConstants()) if (((Enum<?>) option).name().equals(item.getAsString())) return option;
+                throw new IllegalArgumentException();
             }
-            return Scalars.convert(raw.getName(), text);
+            return Scalars.parse(raw.getName(), item);
         } catch (Binding failure) {
             throw failure;
         } catch (Exception failure) {

@@ -44,6 +44,7 @@ public class Checks {
         } catch (IllegalArgumentException expected) {
             assert expected.getMessage().contains("public 实例方法");
         }
+        SchemaChecks.check();
         var json = JsonParser.parseString("{\"items\":[{\"x\":9223372036854775807}],\"amount\":2.1500,\"date\":\"2024-02-29\",\"accessToken\":\"hidden\"}");
         var input = (Input) Values.convert(Input.class, json, "input");
         assert input.items.get(0).get("x") == Long.MAX_VALUE;

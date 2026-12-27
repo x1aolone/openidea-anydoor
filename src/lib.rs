@@ -43,7 +43,9 @@ fn resources() -> Result<String, Error> {
             }
         }
     }
-    Ok(format!("{base}/v3-bridge.jar:{base}/v3-gson.jar"))
+    Ok(format!(
+        "{base}/v3-bridge.jar:{base}/v3-gson.jar:{base}/v3-asm.jar"
+    ))
 }
 
 /// project 限定工作目录，request 只经标准输入传给获准的 Java 进程。
@@ -307,7 +309,7 @@ impl AnyDoor {
         let content = input["content"].as_str().ok_or("参数为空")?;
         if name.is_empty()
             || name.len() > 80
-            || content.len() > 65536
+            || content.encode_utf16().count() > 65536
             || ["__proto__", "constructor", "prototype"].contains(&name)
         {
             return Err("参数组名称或内容无效".into());
@@ -398,6 +400,16 @@ impl AnyDoor {
             return Err("最近调用仅供查看".into());
         }
         match input["op"].as_str() {
+            Some("schema") => {
+                let index = input["index"].as_u64().ok_or("请选择 JVM")? as usize;
+                let target = self.preview["targets"].get(index).ok_or("选择失效")?;
+                let mut request = self.request.clone();
+                request["target"] = target.clone();
+                let reply = inspect(&project, &request)?;
+                return Ok(
+                    json!({"parameterSchema":reply["parameterSchema"],"schemaError":reply["schemaError"]}),
+                );
+            }
             Some("refresh") => {
                 self.preview = inspect(&project, &self.request)?;
                 return Ok(self.panel());
@@ -424,7 +436,15 @@ impl AnyDoor {
             }
             Some("draft") => {
                 let content = input["content"].as_str().unwrap_or_default();
-                if content.len() <= 65536 && !sensitive(content) {
+                if input["discard"] == true {
+                    if let Some(h) = self
+                        .history
+                        .get_mut(&self.key)
+                        .and_then(Value::as_object_mut)
+                    {
+                        h.remove("draft");
+                    }
+                } else if content.encode_utf16().count() <= 65536 && !sensitive(content) {
                     let entry = self.history.entry(self.key.clone()).or_insert(json!({}));
                     entry["draft"] = json!(content);
                 }
@@ -478,6 +498,9 @@ impl Views for AnyDoor {
                 .unwrap_or_else(|e| json!({"error":e.to_string()}));
             reply["op"] = input["op"].clone();
             reply["nonce"] = input["nonce"].clone();
+            if input["op"] == "schema" {
+                reply["generation"] = input["generation"].clone();
+            }
             host::post_view_message(view, &reply.to_string())?;
         }
         Ok(())

@@ -22,6 +22,13 @@ final class Discovery {
      * root 为受信项目，file 和 owner 是当前文件及完整类名。
      */
     static List<Target> scan(Path root, Path file, String owner, Set<String> reasons) {
+        return scan(root, file, owner, reasons, new HashMap<>());
+    }
+
+    /**
+     * root、file、owner 为受信项目与目标类，reasons 收集诊断。paths 仅在 Bridge 内保存进程的真实类路径。
+     */
+    static List<Target> scan(Path root, Path file, String owner, Set<String> reasons, Map<Target, String> paths) {
         var targets = new ArrayList<Target>();
         var user = ProcessHandle.current().info().user().orElseThrow();
         for (var vm : VirtualMachine.list()) {
@@ -73,8 +80,10 @@ final class Discovery {
                     continue;
                 }
                 var debug = expanded.stream().anyMatch(a -> a.startsWith("-agentlib:jdwp") || a.startsWith("-Xrunjdwp"));
-                targets.add(new Target(vm.id(), info.startInstant().orElseThrow().toString(), main, launch.module(),
-                    debug ? "Debug" : "Run", jdk, arch, cwd.toString(), launch.output(), target.output()));
+                var candidate = new Target(vm.id(), info.startInstant().orElseThrow().toString(), main, launch.module(),
+                    debug ? "Debug" : "Run", jdk, arch, cwd.toString(), launch.output(), target.output());
+                targets.add(candidate);
+                paths.put(candidate, cp);
             } catch (Exception e) {
                 reasons.add(e instanceof Rejection ? e.getMessage() : "部分进程元数据不可读或进程已退出");
             }

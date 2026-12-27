@@ -108,25 +108,43 @@ public final class Bridge {
         if (!Objects.equals(text, request.get("text").getAsString())) {
             throw new IllegalArgumentException("源码未保存或已变化，请保存并重新打开面板");
         }
-        var source = Source.locate(text, request.get("cursor").getAsInt());
+        var parsed = Source.parse(text, request.get("cursor").getAsInt());
+        var source = parsed.source();
         var reasons = new LinkedHashSet<String>();
-        var targetList = Discovery.scan(root, file, source.className(), reasons);
-        if (Objects.equals(request.get("op").getAsString(), "inspect")) {
-            return Map.of("source", source, "targets", targetList, "session", UUID.randomUUID().toString(), "diagnostics", reasons, "module", root.relativize(file).toString().split("src/main/java/")[0], "project", root.getFileName().toString());
+        var paths = new HashMap<Discovery.Target, String>();
+        var targets = Discovery.scan(root, file, source.className(), reasons, paths);
+        var selected = request.has("target") ? JSON.fromJson(request.get("target"), Discovery.Target.class) : null;
+        if (Objects.nonNull(selected) && !targets.contains(selected)) throw new IllegalArgumentException("目标已退出或发生变化，请重新选择");
+        if (op.equals("inspect")) {
+            var panel = new LinkedHashMap<String, Object>();
+            panel.put("source", source);
+            panel.put("targets", targets);
+            panel.put("session", UUID.randomUUID().toString());
+            panel.put("diagnostics", reasons);
+            panel.put("module", root.relativize(file).toString().split("src/main/java/")[0]);
+            panel.put("project", root.getFileName().toString());
+            if (targets.size() == 1) selected = targets.get(0);
+            if (Objects.nonNull(selected)) {
+                try {
+                    panel.put("parameterSchema", schema(root, parsed, selected, paths.get(selected), file));
+                } catch (IllegalArgumentException e) {
+                    panel.put("schemaError", e.getMessage());
+                }
+            }
+            return panel;
         }
-        if (!Objects.equals(op, "submit") || request.get("v").getAsInt() != 3) throw new IllegalArgumentException("未知操作");
-        var selected = JSON.fromJson(request.get("target"), Discovery.Target.class);
-        if (!targetList.contains(selected)) throw new IllegalArgumentException("目标已退出或发生变化，请重新选择");
+        if (!op.equals("submit") || request.get("v").getAsInt() != 3 || Objects.isNull(selected)) throw new IllegalArgumentException("未知操作");
+        var schema = schema(root, parsed, selected, paths.get(selected), file);
         var dto = new AnyDoorRunDto();
         dto.setClassName(source.className());
         dto.setMethodName(source.methodName());
-        dto.setParameterTypes(source.types());
+        dto.setParameterTypes(schema.types());
         dto.setContent(request.get("content").getAsString());
         dto.setSync(true);
         dto.setNum(1);
         dto.setConcurrent(false);
         dto.setProjectBasePath(root.toString());
-        var data = arguments(dto, source.names());
+        var data = arguments(dto, source.names(), schema);
         if (Objects.nonNull(source.staticAccess())) data.setProperty("staticAccess", source.staticAccess());
         data.setProperty("start", selected.start());
         data.setProperty("modified", Long.toString(Files.getLastModifiedTime(file).toMillis()));
@@ -139,6 +157,22 @@ public final class Bridge {
         if (request.has("ephemeral")) data.setProperty("ephemeral", request.get("ephemeral").getAsString());
         data.setProperty("secret", request.get("secret").getAsString());
         return invoke(selected, data, file);
+    }
+
+    /**
+     * root、parsed、target、cp、file 均由本次定位和扫描得到，不接收页面指定的类路径。
+     */
+    private static Parameters.Schema schema(Path root, Source.Parsed parsed, Discovery.Target target, String cp, Path file) {
+        try {
+            var relative = parsed.source().className().replace('.', '/') + ".class";
+            var modified = Files.getLastModifiedTime(Path.of(target.output()).resolve(relative)).toMillis();
+            if (modified < Files.getLastModifiedTime(file).toMillis() || modified > java.time.Instant.parse(target.start()).toEpochMilli()) {
+                throw new IllegalArgumentException("源码或字节码已变化，请重新编译并重启应用");
+            }
+            return new Parameters(root, target, cp).inspect(parsed);
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("无法读取编译产物，请检查依赖并重新编译");
+        }
     }
 
     /**
@@ -168,9 +202,9 @@ public final class Bridge {
     }
 
     /**
-     * dto 为调用声明，nameList 由语法树提供。
+     * dto 为调用声明，nameList 由语法树提供，schema 为目标字节码的参数结构。
      */
-    private static Properties arguments(AnyDoorRunDto dto, List<String> nameList) {
+    private static Properties arguments(AnyDoorRunDto dto, List<String> nameList, Parameters.Schema schema) {
         var text = (String) dto.getContent();
         if (text.length() > 65536) throw new IllegalArgumentException("参数超过 64K 字符");
         try (var reader = new JsonReader(new StringReader(text))) {
@@ -179,6 +213,7 @@ public final class Bridge {
             if (reader.peek() != JsonToken.END_DOCUMENT || !values.keySet().equals(Set.copyOf(nameList))) {
                 throw new IllegalArgumentException("参数名称和数量必须与声明完全一致");
             }
+            Parameters.validate(schema.fields(), values, "");
             var data = new Properties();
             data.setProperty("class", dto.getClassName());
             data.setProperty("method", dto.getMethodName());

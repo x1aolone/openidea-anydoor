@@ -101,6 +101,7 @@ public final class Agent {
                 var context = Class.forName("org.springframework.context.ConfigurableApplicationContext", false, owner.getClassLoader());
                 bean = singleton(vm, context, owner, data.getProperty("bean"));
                 callable = callable(bean, method);
+                if (!callable.canAccess(bean)) throw new Rejected("实例方法或所属类不可访问，请检查 public 修饰符");
             }
             publish(receipt, result, "RUNNING", 2);
             invoke(bean, callable, args, result, receipt);

@@ -104,12 +104,22 @@ def exercise(home, jdk, disabled, variant):
                 ('format(long', '{"state":"READY","second":1.5,"first":10}', 'READY:8.5'),
                 ('format(String', '{"value":"Ada"}', 'private:Ada'),
                 ('label(StaticAssembler.Row', '{"row":{"name":"Ada"}}', 'Ada'),
+                ('first(Page', '{"page":{"original":{"name":"Ada"},"rows":[{"name":"Bob"}]}}', 'Ada:Bob'),
+                ('upper(java', '{"rows":[{"name":"Ada"}]}', 'Ada'),
                 ('fail()', '{}', None),
             ]:
                 call = dict(op='inspect', path=str(tool), text=text, cursor=text.index(signature))
                 preview = send(home, call)
                 assert preview['source']['staticAccess'] == ('private' if signature == 'format(String' else 'public')
                 instance, = [t for t in preview['targets'] if t['pid'] == str(process.pid)]
+                selected = send(home, dict(call, target=instance))
+                fields = selected['parameterSchema']['fields']
+                if signature.startswith('first'):
+                    page = fields['page']['fields']
+                    assert page['original']['fields']['name']['type'] == 'java.lang.String'
+                    assert 'name' in page['rows']['element']['fields']
+                if signature.startswith('upper'):
+                    assert 'name' in fields['rows']['element']['fields']
                 final = send(home, dict(call, op='run', target=instance, content=content, requestId=str(uuid.uuid4())))
                 if expected is None:
                     assert final['state'] == 'FAILED' and '静态调用失败' in final['stack'][0], final

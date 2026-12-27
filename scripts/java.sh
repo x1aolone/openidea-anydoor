@@ -15,13 +15,13 @@ fetch_file .work/lib/libArthasJniLibrary.dylib https://raw.githubusercontent.com
 fetch_file .work/spring-core.jar https://repo.maven.apache.org/maven2/org/springframework/spring-core/6.2.9/spring-core-6.2.9.jar 9fa0622baf738c9b46f484cdde35c4a97a2a65b1da4426dad0d707d0a8aa3d90
 fetch_file .work/lib/asm.jar https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.jar 8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281
 mkdir -p .work/bootstrap
-javac -encoding UTF-8 --release 17 -cp .work/lib/gson.jar:.work/spring-core.jar -d .work/bridge java/common/Receipt.java java/bridge/*.java java/upstream/*.java
+javac -encoding UTF-8 --release 17 -cp .work/lib/gson.jar:.work/spring-core.jar:.work/lib/asm.jar -d .work/bridge java/common/*.java java/bridge/*.java java/upstream/*.java
 javac -encoding UTF-8 --release 11 -cp '.work/lib/gson.jar:.work/lib/asm.jar:.work/lib/vmtool.jar' -d .work/agent java/agent/*.java java/common/*.java
 javac -encoding UTF-8 --release 11 -d .work/bootstrap java/bootstrap/*.java
 printf 'Agent-Class: anydoor.v3.Entry\n' >.work/agent-manifest
 jar --create --date=2026-01-01T00:00:00Z --file .work/lib/agent.jar --manifest .work/agent-manifest -C .work/bootstrap .
 jar --create --date=2026-01-01T00:00:00Z --file .work/lib/worker.jar -C .work/agent .
-printf 'Main-Class: anydoor.Bridge\nClass-Path: gson.jar\n' >.work/manifest
+printf 'Main-Class: anydoor.Bridge\nClass-Path: gson.jar asm.jar\n' >.work/manifest
 jar --create --date=2026-01-01T00:00:00Z --file .work/lib/bridge.jar --manifest .work/manifest -C .work/bridge .
 python - <<'CHECK'
 from zipfile import ZipFile

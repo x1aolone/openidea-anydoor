@@ -8,6 +8,25 @@ import java.util.Objects;
 final class Scalars {
 
     /**
+     * type 是参数类型，item 为非空标量。预检和实际转换共用规则。
+     */
+    static Object parse(String type, com.google.gson.JsonPrimitive item) {
+        var text = item.getAsString();
+        if (item.isString()) {
+            if (type.equals("java.time.LocalDate")) return java.time.LocalDate.parse(text);
+            if (type.equals("java.time.LocalDateTime")) return java.time.LocalDateTime.parse(text);
+            if (!type.matches("java.lang.String|char|java.lang.Character")) throw new IllegalArgumentException();
+        } else if (item.isBoolean()) {
+            if (!type.matches("boolean|java.lang.Boolean")) throw new IllegalArgumentException();
+        } else {
+            if (type.equals("java.math.BigDecimal")) return new java.math.BigDecimal(text);
+            if (type.equals("java.math.BigInteger")) return new java.math.BigInteger(text);
+            if (type.matches("java.lang.String|char|java.lang.Character")) throw new IllegalArgumentException();
+        }
+        return convert(type, text);
+    }
+
+    /**
      * type 是源码中解析的参数类型。
      */
     static void check(String type) {
