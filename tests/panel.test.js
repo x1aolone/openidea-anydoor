@@ -28,7 +28,7 @@ function panel() {
     addEventListener:(_,listener)=>{ keyboard=listener; }
   };
   const window = {openidea:{onMessage:fn=>{receive=fn;},postMessage:t=>messages.push(JSON.parse(t))}};
-  vm.runInNewContext(fs.readFileSync("web/display.js","utf8")+"\n"+fs.readFileSync("web/app.js","utf8"), {
+  vm.runInNewContext(fs.readFileSync("web/parameters.js","utf8")+"\n"+fs.readFileSync("web/display.js","utf8")+"\n"+fs.readFileSync("web/app.js","utf8"), {
     document,window,parseExact,Option:class {constructor(name,value){this.value=value;}},
     setTimeout:fn=>{timeout=fn;},clearTimeout(){},setInterval(){}
   });
@@ -154,4 +154,43 @@ test("静态方法标记访问级别并隐藏 Bean 参数",()=>{
   assert.match(field("desc").textContent,/private static/);
   assert.equal(field("bean").hidden,true);
   assert.equal(field("signature").textContent,"format()");
+});
+
+const dtoSchema={fields:{row:{type:"Row",kind:"object",fields:{id:{type:"java.lang.Long",kind:"scalar"},name:{type:"java.lang.String",kind:"scalar"}}}}};
+const dtoPreview={source:{className:"Demo",methodName:"save",names:["row"],types:["demo.Row"]},targets:[{pid:1,main:"Test",start:"1"}],ticket:"first",history:{},parameterSchema:dtoSchema};
+test("示例和空值可切换，历史优先且补全可撤销",()=>{
+  const {reply,field}=panel();
+  reply({...dtoPreview,history:{groups:{"上次使用":'{"row":{"id":9223372036854775807}}'}}});
+  const before=field("params").value;
+  assert.match(before,/9223372036854775807/);
+  assert.match(field("schemaHint").textContent,/row.name/);
+  field("complete").click();
+  assert.match(field("params").value,/9223372036854775807/);
+  assert.match(field("params").value,/name/);
+  field("undoFill").click();
+  assert.equal(field("params").value,before);
+  field("groups").value="empty";field("groups").onchange();
+  assert.equal(field("params").value,before);
+  field("groups").value="empty";field("groups").onchange();
+  assert.equal(JSON.parse(field("params").value).row.id,null);
+});
+test("批量第二项类型错误时整批零提交",()=>{
+  const {reply,field,messages}=panel();
+  reply(dtoPreview);
+  field("params").value='[{"row":null},{"row":{"id":"abc"}}]';
+  field("batch").click();field("batch").click();
+  assert.match(field("status").textContent,/\[1\]\.row.id/);
+  assert.equal(messages.filter(m=>m.op==="submit").length,0);
+});
+test("迟到的 JVM 模板不能覆盖草稿",()=>{
+  const {reply,field,post,messages}=panel();
+  const draft='{"row":{"id":37}}';
+  reply({...dtoPreview,history:{draft},parameterSchema:null,targets:[...dtoPreview.targets,{pid:2,main:"Test",start:"2"}]});
+  field("process").value="1";field("process").onchange();
+  const request=messages.find(m=>m.op==="schema");
+  post({op:"schema",generation:request.generation-1,schemaError:"旧请求"});
+  assert.doesNotMatch(field("schemaHint").textContent,/旧请求/);
+  post({op:"schema",generation:request.generation,parameterSchema:dtoSchema});
+  assert.equal(field("params").value,draft);
+  assert.match(field("schemaHint").textContent,/row.name/);
 });

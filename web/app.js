@@ -22,7 +22,7 @@ function statusText(message,error=false) {
 }
 function lock() {
   pending=submitting||!!active;
-  run.disabled=loading||pending||!target.value||recentOnly;
+  run.disabled=loading||pending||!target.value||recentOnly||schemaBusy||!!schemaError;
   el("runText").textContent=pending?"运行中…":latest?"再次运行":"运行";
   el("jvm").disabled=pending||!targets.length||loading;
   el("refresh").disabled=pending||loading;
@@ -37,7 +37,7 @@ function preferences() {send("preferences",{retain:el("retain").checked,ratio});
 function guard(action) {
   return ()=>{try{action();}catch(e){
     statusText(e.message,true);
-    if(e.position!==undefined){fold(true);params.focus();params.setSelectionRange(e.position,e.position+1);}
+    if(e.position!==undefined){fold(true);selectIssue(e);}
   }};
 }
 function template() {
@@ -52,20 +52,153 @@ function template() {
     return [name,value];
   }));
 }
+let schema=null, schemaBusy=false, schemaError="", generation=0, choice="example", dirty=false, undo=null, issues=[], issueIndex=0;
+
+// data 只来自已验证的 JVM 响应。目标切换时保留手写文本。
+function setSchema(data) {
+  schemaBusy=false;
+  schemaError=data.schemaError||"";
+  schema=data.parameterSchema?{kind:"object",root:true,fields:data.parameterSchema.fields}:null;
+  el("schemaBar").hidden=!source.names.length&&!schemaError;
+  el("suggest").disabled=!schema;
+  undo=null;el("undoFill").disabled=true;
+  el("pop").hidden=true;
+}
+function requestSchema(){
+  setSchema({});
+  schemaBusy=true;
+  reportInput();
+  send("schema",{index:Number(target.value),generation:++generation});
+}
+// name 为内置选项或带 group: 前缀的用户组名。
+function templateText(name){
+  if(name.startsWith("group:"))return historyData[name.slice(6)];
+  if(!schema)return JSON.stringify(template(),null,2);
+  const raw=sampleValue(schema,name==="empty");
+  if(raw.length>65536)return JSON.stringify(template(),null,2);
+  const text=parseExact(raw).text;
+  return text.length>65536?raw:text;
+}
 function groups(data) {
-  historyData = data.groups || {};
-  const list = el("groups"), old = list.value;
-  list.replaceChildren(new Option("类型模板",""));
-  for (const name of Object.keys(historyData)) list.add(new Option(name,name));
-  list.value = Object.hasOwn(historyData,old) ? old : (Object.hasOwn(historyData,"上次使用") ? "上次使用" : "");
-  el("persistent").checked = !!data.persistent;
+  historyData=data.groups||{};
+  const list=el("groups");
+  list.replaceChildren(new Option("示例参数","example"));
+  list.add(new Option("空值模板","empty"));
+  if(data.draft||dirty)list.add(new Option("当前草稿","draft"));
+  for(const name of Object.keys(historyData))list.add(new Option(name,"group:"+name));
+  if(!source)choice=data.draft?"draft":Object.hasOwn(historyData,"上次使用")?"group:上次使用":"example";
+  if(choice.startsWith("group:")&&!Object.hasOwn(historyData,choice.slice(6))){
+    choice="draft";dirty=true;
+    if(!data.draft)list.add(new Option("当前草稿","draft"));
+  }
+  list.value=choice;
+  el("persistent").checked=!!data.persistent;
 }
 function restore() {
-  params.value = historyData[el("groups").value] || JSON.stringify(template(),null,2);
-  el("name").value = el("groups").value;
-  sync();
-  if(source.names.length) params.focus();
+  const name=el("groups").value||"example";
+  if(name==="draft"){el("groups").value=choice;return;}
+  if(dirty&&!confirmOnce("replace"+name,"将替换编辑中的参数，请再选一次确认")){
+    el("groups").value=choice;return;
+  }
+  const text=templateText(name);
+  if(dirty)send("draft",{discard:true});
+  clearTimeout(draftTimer);
+  choice=name;dirty=false;undo=null;el("undoFill").disabled=true;
+  params.value=text;
+  params.setSelectionRange(0,0);params.scrollTop=0;
+  el("name").value=name.startsWith("group:")?name.slice(6):"";
+  sync();reportInput();
+  if(source.names.length)params.focus();
+  if(!schemaBusy&&!schemaError)statusText("");
 }
+// node 是参数对象或批量数组的无损词法树。
+function inputShape(node){
+  return node.object===false?{kind:"array",batch:true,element:schema}:schema;
+}
+function reportInput(){
+  if(!source||(!source.names.length&&!schemaError))return;
+  const hint=el("schemaHint"),notes=[],missing=[];
+  let message=schemaError||(schemaBusy?"正在核对类型…":!schema?"基础模板 · 选择 JVM 后展开字段":choice==="example"&&!dirty?"示例值，请核对后运行":"");
+  issues=[];issueIndex=0;
+  if(schema){
+    const reason=(f,path)=>{
+      if(f.reason)notes.push(path+" "+f.reason);
+      if(f.element)reason(f.element,path+"[]");
+      for(const [k,v] of Object.entries(f.fields||{}))reason(v,fieldName(path,k));
+    };
+    reason(schema,"");
+    try{
+      const tree=parseExact(params.value),shape=inputShape(tree);
+      issues=inspectInput(params.value,tree,shape);
+      fillFields(tree,shape,"",missing);
+    }catch(e){issues=[e];}
+    if(missing.length)notes.unshift("可补全 "+missing.length+" 项 · "+missing.slice(0,12).join("、"));
+    if(issues.length)notes.unshift(issues[0].message);
+  }
+  hint.dataset.error=String(!!schemaError||!!issues.length);
+  hint.textContent=[message,...notes].filter(Boolean).join(" · ");
+  hint.title=[message,...notes,...issues.slice(1).map(e=>e.message)].filter(Boolean).join("\n");
+  el("locate").hidden=!issues.length;
+  el("locate").textContent="定位错误 "+issues.length;
+}
+// issue 的位置来自当前 JSON 原文。
+function selectIssue(issue){
+  const start=issue.position??0;
+  params.focus();
+  params.setSelectionRange(start,issue.end??start+1);
+  params.scrollTop=Math.max(0,(params.value.slice(0,start).split("\n").length-3)*23);
+  statusText(issue.message,true);
+}
+el("locate").onclick=()=>{if(issues.length)selectIssue(issues[issueIndex++%issues.length]);};
+// tree 是提交前的完整参数快照。先检查整批，再允许发送第一项。
+function checkInput(tree){
+  if(schemaBusy||schemaError)throw Error(schemaError||"等待字段加载");
+  if(!schema)return;
+  const errors=inspectInput(params.value,tree,inputShape(tree));
+  if(errors.length)throw Object.assign(Error(errors[0].message),errors[0]);
+}
+// 使用光标所在的完整 JSON 节点，提供字段说明、缺失键和枚举候选。
+function suggest(){
+  if(!schema)return;
+  const text=params.value,at=params.selectionStart;
+  let node=parseExact(text),f=inputShape(node),label="参数";
+  for(let depth=0;node.children&&depth<=17;depth++){
+    const hit=[...node.children].find(([,v])=>v.keyStart<=at&&at<=v.end);
+    if(!hit)break;
+    const [k,v]=hit;
+    const next=f.element||(f.fields&&Object.hasOwn(f.fields,k)?f.fields[k]:null);
+    if(!next)break;
+    node=v;f=next;label=k;
+  }
+  const pop=el("pop");
+  pop.replaceChildren();pop.className="assist";pop.hidden=false;
+  const header=document.createElement("div");
+  header.textContent=[label,f.type,f.doc,f.reason].filter(Boolean).join(" · ");
+  pop.append(header);
+  const insert=(caption,value)=>{
+    pop.append(button(caption,()=>{
+      pop.hidden=true;
+      if(text!==params.value)return;
+      params.setRangeText(value,node.start,node.end,"select");params.oninput();params.focus();
+    }));
+  };
+  if(f.kind==="enum")for(const item of f.choices)insert(item,JSON.stringify(item));
+  else if(node.object&&f.fields){
+    for(const [k,child] of Object.entries(f.fields)){
+      const caption=[k,child.type,child.doc].filter(Boolean).join(" · ");
+      if(!node.children.has(k)){
+        const before=text.slice(node.start,node.end-1).trimEnd();
+        const next=before+(node.children.size?",":"")+JSON.stringify(k)+":"+(privateKey(k)?"null":sampleValue(child))+"}";
+        insert("＋ "+caption,parseExact(next).text);
+      }else{
+        const row=document.createElement("div");row.textContent=caption;pop.append(row);
+      }
+    }
+  }else if(node.raw==="null"&&f.kind!=="unknown"&&!privateKey(label))insert("展开此处示例",parseExact(sampleValue(f)).text);
+  const first=pop.querySelector("button");
+  if(first)first.focus();
+}
+el("suggest").onclick=guard(suggest);
 function object(text) {
   const tree = parseExact(text);
   if (!tree.object) throw Error("请输入 JSON 对象");
@@ -96,13 +229,22 @@ function preview(data) {
   if(old&&kept<0) invalidated=true;
   if(kept>=0)target.value=String(kept);
   else if(!invalidated&&targets.length===1)target.value="0";
+  generation++;
+  setSchema(data);
   if(first){
     params.disabled=false;
-    restore();
-    if(data.history?.draft){params.value=data.history.draft;sync();}
+    if(data.history?.draft){
+      params.value=data.history.draft;dirty=true;
+      params.setSelectionRange(0,0);params.scrollTop=0;sync();
+    }
+    else guard(restore)();
+    if(schema&&!data.preferences?.ratio&&params.value.split("\n").length>6)ratio=.62;
     fold(!!source.names.length);
     if(source.names.length) params.focus();
   }
+  if(!first&&!dirty&&target.value&&targets.length===1&&["empty","example"].includes(choice))guard(restore)();
+  if(target.value&&targets.length>1)requestSchema();
+  reportInput();
   el("refresh").dataset.busy="false";
   statusText(invalidated?"旧进程已退出或失效，请核对启动时间并重新选择"+(!targets.length?"。"+data.diagnostics.join("。"):""):!targets.length?data.diagnostics.join("。"):!target.value?"多个实例，请核对 PID 和启动时间":"",!target.value);
   updateTarget();
@@ -136,6 +278,7 @@ target.onchange=()=>{
   el("info").title="请求详情";el("pop").hidden=true;el("pop").replaceChildren();
   batchResults=[];total=0;
   render();statusText("");el("state").textContent=el("cost").textContent="";
+  if(target.value)requestSchema();
   updateTarget();refreshList();
 };
 // content 从已校验的单次输入或串行快照中取出。
@@ -162,21 +305,30 @@ run.onclick=guard(()=>{
   if(uncertain)unknown=uncertain.requestId;
   if(unknown&&!confirmOnce("unknown"+unknown,"上次可能已执行，请先核对编号 "+unknown))return;
   queue=[];batchResults=[];total=0;parent="";bean=el("bean").value.trim();
+  checkInput(object(params.value));
   submit(params.value);
 });
 el("batch").onclick=guard(()=>{
   if(pending||!target.value||unknown||records.some(r=>r.current&&same(currentTarget(),r.target)&&!r.verified&&r.state==="UNKNOWN"))throw Error("请先确认目标和上次结果");
   const parsed=parseExact(params.value);
   if(parsed.object!==false||!parsed.children.size||parsed.children.size>5)throw Error("批量需要 1 至 5 个参数对象组成的数组");
-  const items=[...parsed.children.values()].map(v=>object(v.text).text);
+  checkInput(parsed);
+  const items=[...parsed.children.values()].map(v=>{
+    if(v.text.length>65536)throw Error("单项格式化后超过 64K 字符");
+    return object(v.text).text;
+  });
   bean=el("bean").value.trim();
   if(!confirmOnce("batch"+ticket+target.value+params.value+bean,"将串行调用 "+items.length+" 次，异常即停"))return;
   batchResults=[];queue=items;total=items.length;parent=ticket;submit(queue.shift());
 });
 el("settings").onclick=()=>{el("settingsPane").hidden=!el("settingsPane").hidden;};
-el("groups").onchange=restore;
+el("groups").onchange=guard(restore);
 params.oninput=()=>{
-  confirmAction="";sync();clearTimeout(draftTimer);
+  confirmAction="";dirty=true;
+  if(choice!=="draft"){
+    choice="draft";groups({groups:historyData,persistent:el("persistent").checked});
+  }
+  sync();reportInput();clearTimeout(draftTimer);
   draftTimer=setTimeout(()=>{
     if(!pending&&!loading){
       try{object(params.value);send("draft",{content:params.value});}catch{/* 不缓存尚未完成的 JSON。 */}
@@ -185,8 +337,17 @@ params.oninput=()=>{
 };
 el("refresh").onclick=()=>{loading=true;lock();el("refresh").dataset.busy="true";send("refresh");};
 el("jump").onclick=()=>send("jump");
-el("format").onclick=guard(()=>{params.value=parseExact(params.value).text;sync();params.focus();});
+el("format").onclick=guard(()=>{params.value=parseExact(params.value).text;sync();reportInput();params.focus();});
 el("complete").onclick=guard(()=>{
+  if(schema){
+    const tree=parseExact(params.value.trim()||"{}"),missing=[];
+    const next=parseExact(fillFields(tree,inputShape(tree),"",missing)).text;
+    if(!missing.length)return statusText("没有缺失字段，已有 null 保持原样");
+    if(next.length>65536)throw Error("补全后超过 64K，已保留原文");
+    undo={before:params.value,after:next};
+    el("undoFill").disabled=false;params.value=next;params.oninput();fold(true);
+    return statusText("已补全 "+missing.length+" 项，原有值已保留");
+  }
   const parsed=object(params.value.trim() || "{}");
   const missing=Object.entries(template()).filter(([k])=>!parsed.children.has(k));
   const pairs=[...parsed.children].map(([k,v])=>JSON.stringify(k)+":"+v.text);
@@ -194,9 +355,13 @@ el("complete").onclick=guard(()=>{
   params.value=parseExact("{"+pairs.join(",")+"}").text;
   sync();fold(true);params.focus();
 });
+el("undoFill").onclick=()=>{
+  if(!undo||params.value!==undo.after)return statusText("原文已变化，未覆盖当前输入",true);
+  params.value=undo.before;undo=null;el("undoFill").disabled=true;params.oninput();
+};
 el("persistent").onchange=()=>send("persist",{persistent:el("persistent").checked});
 el("save").onclick=guard(()=>send("save",{content:object(params.value).text,group:el("name").value.trim(),persistent:el("persistent").checked}));
-el("delete").onclick=()=>send("delete",{group:el("groups").value});
+el("delete").onclick=()=>send("delete",{group:el("groups").value.startsWith("group:")?el("groups").value.slice(6):""});
 el("clear").onclick=()=>{if(confirmOnce("clear","清空当前项目所有已保存参数组")) send("clear");};
 el("export").onclick=guard(()=>{
   const content=object(params.value).text;
@@ -323,11 +488,18 @@ document.addEventListener("pointerdown",e=>{
   for(const id of ["pop","settingsPane"])if(!el(id).contains(e.target)&&!el("settings").contains(e.target))el(id).hidden=true;
 });
 document.addEventListener("keydown",e=>{
+  if(e.isComposing||e.keyCode===229)return;
   const key=e.key.toLowerCase();
+  if(e.target===params&&e.altKey&&(e.code==="Slash"||key==="/")){e.preventDefault();el("suggest").click();return;}
+  if(el("pop").className==="assist"&&!el("pop").hidden&&["arrowup","arrowdown"].includes(key)){
+    const buttons=[...el("pop").querySelectorAll("button")];
+    e.preventDefault();buttons[(buttons.indexOf(e.target)+(key==="arrowup"?-1:1)+buttons.length)%buttons.length]?.focus();return;
+  }
   if(key==="escape"){
     e.preventDefault();e.stopPropagation();
     for(const id of ["pop","drawer","settingsPane","find"])if(!el(id).hidden){
       if(id==="find")el("exitSearch").click();else el(id).hidden=true;
+      if(id==="pop"&&el(id).className==="assist")params.focus();
       return;
     }
     closed=true;queue=[];window.openidea.dialog.close();return;
@@ -345,6 +517,12 @@ window.openidea.onMessage(text=>{
   const r=JSON.parse(text);
   if(closed||r.nonce!==nonce)return;
   if(r.op==="draft")return;
+  if(r.op==="schema"){
+    if(r.generation!==generation)return;
+    setSchema(r.error?{schemaError:r.error}:r);
+    if(!dirty&&["empty","example"].includes(choice))guard(restore)();
+    reportInput();lock();return;
+  }
   if(r.op==="heartbeat"){
     if(r.error){loading=true;lock();statusText(r.error,true);}
     return;

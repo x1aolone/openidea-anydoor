@@ -16,8 +16,9 @@
 <div id="settingsPane" hidden>
 <section><input id="bean" placeholder="Bean 名称（可选）" aria-label="Bean 名称"><input id="name" placeholder="参数组名称" aria-label="参数组名称"><button id="save">保存组</button><button id="delete">删除组</button><button id="clear">清空项目</button></section>
 <section><label><input type="checkbox" id="persistent">本方法历史存到本机</label><button id="export">复制分享</button><button id="import">粘贴导入</button><button id="batch">串行批量</button></section>
-<button id="complete">补全缺失键</button><small>默认只在会话内保存。分享前核对内容，敏感字段不保存。批量输入为 JSON 对象数组，最多 5 次。</small>
+<button id="complete">补全缺失键</button><button id="undoFill" disabled>撤销补全</button><small>默认只在会话内保存。分享前核对内容，敏感字段不保存。批量输入为 JSON 对象数组，最多 5 次。</small>
 </div>
+<div id="schemaBar" hidden><span id="schemaHint"></span><button id="suggest">字段与枚举 ⌥/</button><button id="locate" hidden>定位错误</button></div>
 <div id="status" role="status" hidden></div>
 <div id="edit"><pre id="numbers"></pre><pre id="overlay" aria-hidden="true"></pre><textarea id="params" disabled wrap="off" spellcheck="false" aria-label="JSON 参数"></textarea></div>
 <div id="divider" role="separator" tabindex="0" aria-label="拖动调整高度"></div>
@@ -29,6 +30,7 @@
 <aside hidden id="drawer"><div class="row"><strong>最近调用</strong><span class="spacer"></span><button id="clearRecent">清空</button><button id="back">返回</button></div><label><input id="retain" type="checkbox" checked>保留脱敏结果 15 分钟</label><p>本项目最多保留 20 条已结束摘要，最长 24 小时。清空不会中断执行。</p><div id="records"></div></aside>
 </main>
 <script src="json.js"></script>
+<script src="parameters.js"></script>
 <script src="display.js"></script>
 <script src="app.js"></script>
 </body></html>

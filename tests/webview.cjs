@@ -17,7 +17,17 @@ const path=require("node:path");
       window.openidea={onMessage:f=>window.receive=f,postMessage:text=>{
         const {op,nonce,ticket,content}=JSON.parse(text);
         const reply=data=>queueMicrotask(()=>window.receive(JSON.stringify({op,nonce,...data})));
-        if(op==="ready")reply({source,targets:[target],ticket:"one",preferences:{},history:{}});
+        if(op==="ready"){
+          const demo=location.search==="?schema";
+          const parameterSchema=demo?{fields:{filter:{kind:"object",type:"demo.Filter",fields:{
+            state:{type:"demo.Filter$State",kind:"enum",choices:["READY","DONE"],doc:"任务状态"},
+            rows:{kind:"array",type:"java.util.List",element:{kind:"object",type:"Row",fields:{
+              id:{kind:"scalar",type:"java.lang.Long"},name:{kind:"scalar",type:"java.lang.String",doc:"示例名称"}
+            }}}
+          }}}}:undefined;
+          reply({source:demo?{methodName:"echo",className:"demo.Service",names:["filter"],types:["demo.Filter"]}:source,
+            parameterSchema,targets:[target],ticket:"one",preferences:{},history:{}});
+        }
         if(op==="refresh")reply({source,targets:[{...target,pid:"90210"}],ticket:"fresh",diagnostics:[]});
         if(op==="listRecent")reply({records});
         if(op==="submit"){
@@ -107,6 +117,28 @@ const path=require("node:path");
     await page.click("#run");
     await page.waitForSelector("#traceTab",{state:"hidden"});
     assert.doesNotMatch(await page.innerText("#pane"),/导入失败/);
+    await page.goto("file://"+path.resolve("web/index.html")+"?schema");
+    await page.waitForSelector("#run:enabled");
+    assert.equal(JSON.parse(await page.inputValue("#params")).filter.state,"READY");
+    assert.equal(await page.locator("#params").evaluate(p=>p.scrollTop),0);
+    await page.screenshot({path:".work/parameter-template.png"});
+    await page.evaluate(()=>{const p=document.getElementById("params");p.setSelectionRange(p.value.indexOf("READY"),p.value.indexOf("READY"));});
+    await page.click("#suggest");
+    assert.match(await page.innerText("#pop"),/任务状态/);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    assert.equal(JSON.parse(await page.inputValue("#params")).filter.state,"DONE");
+    await page.fill("#params",'{"filter":{"rows":[{"id":1},{"id":"bad"}]}}');
+    await page.click("#run");
+    assert.match(await page.innerText("#status"),/rows\[1\].id/);
+    assert.equal(await page.locator("#params").evaluate(p=>p.value.slice(p.selectionStart,p.selectionEnd)),'"bad"');
+    await page.fill("#params",'{"filter":{"rows":[{"id":9223372036854775807}]}}');
+    await page.click("#settings");await page.click("#complete");
+    assert.match(await page.inputValue("#params"),/9223372036854775807/);
+    assert.match(await page.inputValue("#params"),/READY/);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({width:408,height:520});
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
     console.log("两个布局、键盘、树形、搜索、复制和窄窗通过");
   }finally{await browser.close();}
