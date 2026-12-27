@@ -1,4 +1,10 @@
-## 0.3.3
+## 0.3.4
+
+- Generate editable JSON for nested and inherited DTOs, typed lists and string-keyed maps. Complete missing fields without replacing existing values.
+- Use **⌥/** for field information and enum choices. Inspect invalid input before attaching to the JVM. Review examples before running.
+- Includes static method calls and startup diagnostics from the local 0.3.3 milestone. No extra permissions. Restart apps that loaded an older Agent.
+
+## 0.3.3 · Local milestone
 
 Call public and private static methods without a Spring Bean. Opening errors appear in a dialog. If the Bridge fails to start, AnyDoor checks the configured Java version. Restart local apps that loaded the previous Agent before testing static calls.
 
